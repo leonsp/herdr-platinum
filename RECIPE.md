@@ -66,7 +66,16 @@ Top to bottom:
   sits in a sunken `frame`.
 - **Right panel**, 320px, hidden until opened: Files or Changes, same dotted
   title bar. Files uses full-colour folder (closed and open) and page icons,
-  square corners, lilac row hover. Changes has a grey header, square
+  square corners, lilac row hover. Under the title bar, a strip holds
+  `Show:` and a Mac OS 9 pop-up (bold label, divider, up/down arrows) with
+  "Branch changes" and "All files", and the count at the right ("N files"
+  or "N items"). Branch changes is the default. It lists what a PR would
+  show, `git diff --name-status origin/HEAD...HEAD`, plus uncommitted and
+  untracked files, as a tree with every folder open and A/M/D marks;
+  deleted files are listed but do not open. It falls back to All files,
+  with Branch greyed out, when there is no `origin/HEAD`, no repo, or no
+  changed files. The file-set logic is in `branch.js` (no imports;
+  `node --test branch.test.js`). Changes has a grey header, square
   corners, black borders, a square commit input and a rectangular bordered
   Commit button.
 - **Status bar**, 26px, full window width under everything, `chrome`, 1px

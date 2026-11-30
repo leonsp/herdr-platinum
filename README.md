@@ -11,7 +11,8 @@ panels, and a bevelled status bar with a resize grip.
 ```
 mods/platinum-bar/       striped bar replacing the macOS title bar
 mods/platinum-pane/      striped pane header (close and zoom boxes)
-mods/platinum-files/     Files panel with Platinum folder and page icons
+mods/platinum-files/     Files panel with Platinum folder and page icons;
+                         shows the branch's PR files by default, or all
 mods/platinum-changes/   Changes panel with square corners and buttons
 mods/platinum-tabs/      tab bar in Platinum grays, 14px text
 mods/platinum-spaces/    Spaces sidebar, 14px text, square selection
