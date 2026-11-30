@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseNameStatus, mergeMarks, branchRows, branchAvailable } from "./branch.js";
+import { parseNameStatus, mergeMarks, scopeTo, branchRows, branchAvailable } from "./branch.js";
 
 const map = (pairs) => new Map(pairs);
 
@@ -58,6 +58,16 @@ test("hides the children of a closed folder", () => {
 test("keeps the folder of a deleted file", () => {
   const rows = branchRows(map([["old/x.js", "D"]]), new Set());
   assert.deepEqual(rows.map((r) => [r.path, r.mark]), [["old", null], ["old/x.js", "D"]]);
+});
+
+test("scopes repo paths to a subfolder and strips the prefix", () => {
+  const all = map([["app/a.js", "M"], ["app/sub/b.js", "A"], ["other/c.js", "D"]]);
+  assert.deepEqual(scopeTo(all, "app/"), map([["a.js", "M"], ["sub/b.js", "A"]]));
+});
+
+test("an empty prefix keeps every path", () => {
+  const all = map([["a.js", "M"]]);
+  assert.deepEqual(scopeTo(all, ""), all);
 });
 
 test("branch mode needs a base and at least one file", () => {

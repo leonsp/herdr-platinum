@@ -2,10 +2,16 @@
 // Modified copy of Herdr's shipped `files` mod, from the Herdr project
 // (https://github.com/herdrdev/herdr), licensed under the Apache License 2.0.
 // See NOTICE. Changes: full-color folder and document icons (image() keeps
-// their colors), square corners, a gray header, lilac row hover.
+// their colors), square corners, a gray header, lilac row hover, and a Branch
+// mode (a pop-up) that shows the files a PR would show. See branch.js.
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState } from "gpui-base";
 import { spaces, panes, focused, exec, hc, readTextFile, watchFolder, theme, settings, window, run, openOverlay } from "herdr";
+import { parseNameStatus, mergeMarks, scopeTo, branchRows, branchAvailable } from "./branch.js";
+
+// Reads write nothing under .git (no index lock, no fsmonitor cookie): the
+// folder watch would see it and every refresh would start the next one.
+const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "diff.autoRefreshIndex=false"];
 
 // A pane's cwd is its shell's folder. A program started elsewhere (claude in
 // another worktree, say) runs in a different one, and that is the folder the
@@ -64,9 +70,23 @@ async function directory(path, on) {
 const frame = (kid) => div().size_full().min_h(0).bg("#808080").pt(2).pl(2)
   .child(div().size_full().min_h(0).bg("#ffffff").pr(2).pb(2).child(kid));
 
+// Mac OS 9 pop-up button: bold label, a divider, then an up/down arrow block.
+// Copied from platinum-minesweeper, as mods can't import each other.
+const DARK = "#808080", LIGHT = "#ffffff", FACE = "#dddddd";
+const push = (child) => div().flex_none().rounded(3).border_1().border_color("#000000").bg(DARK).child(
+  div().pr(1).pb(1).rounded(2).bg(DARK).child(div().pt(1).pl(1).rounded(2).bg(LIGHT).child(child)));
+const popup = (label) => div().flex_none().pr(1).pb(1).bg("#000000").rounded(4).child(push(
+  h_flex().h(22).items_center().bg(FACE).rounded(2)
+    .child(div().w(130).px(8).font_family("Lucida Grande").font_bold().text_size(14).text_color("#000000").truncate().child(label))
+    .child(div().w(1).h(22).bg("#000000"))
+    .child(v_flex().w(20).items_center().justify_center().text_size(6).text_color("#000000").child("▲").child("▼"))));
+const MODES = [["branch", "Branch changes"], ["all", "All files"]];
+
 export default class PlatinumFiles extends View {
   init(_props, cx) {
     this.saved = new Map();
+    this.choice = "branch"; this.branch = new Map(); this.hasBase = false; this.branchLoaded = false;
+    this.closedBranch = new Set(); this.menuOpen = false;
     this.entries = new Map(); this.folders = new Set(); this.pending = new Set(); this.marks = {};
     // Files open in cria-file-preview (Markdown, PDF, images, tables, JSON,
     // code), which Platinum requires.
@@ -101,8 +121,10 @@ export default class PlatinumFiles extends View {
     probe(focused()?.terminal).then((changed) => { if (changed) cx.notify(); });
     const { cwd, on } = location(), next = key();
     if (next !== this.context?.key) {
-      if (this.context) this.saved.set(this.context.key, { folders: this.folders, file: this.file });
+      if (this.context) this.saved.set(this.context.key, { folders: this.folders, file: this.file, choice: this.choice, closedBranch: this.closedBranch });
       const saved = this.saved.get(next);
+      this.choice = saved?.choice ?? "branch"; this.closedBranch = new Set(saved?.closedBranch);
+      this.branch = new Map(); this.hasBase = false; this.branchLoaded = false; this.menuOpen = false;
       this.context = { key: next, cwd, on }; this.root = cwd; this.on = on; this.entries = new Map(); this.folders = new Set(saved?.folders);
       this.pending = new Set(); this.marks = {}; this.show(null); this.watched = null; this.error = null; this.limited = false;
       this.loading = false;
@@ -128,7 +150,22 @@ export default class PlatinumFiles extends View {
             marks[`${top.stdout.trim()}/${entry.slice(3)}`] = xy === "??" || xy.includes("A") ? "A" : xy.includes("U") ? "U" : xy.includes("D") ? "D" : "M";
           }
         }
+        // Branch mode's file set: the PR's diff against origin/HEAD, plus
+        // uncommitted work. All mode skips this unless the pop-up is open
+        // (it needs to know whether Branch is available).
+        let branch = new Map(), hasBase = false, fetched = false;
+        if (top?.code === 0 && (this.choice === "branch" || this.menuOpen)) {
+          const repo = top.stdout.trim();
+          const prefix = await exec("git", ["rev-parse", "--show-prefix"], { cwd, on }).then((r) => r.stdout.trim()).catch(() => "");
+          const base = await exec("git", [...READ, "symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"], { cwd, on }).catch(() => null);
+          hasBase = base?.code === 0 && Boolean(base.stdout.trim());
+          const diff = hasBase ? await exec("git", [...READ, "diff", "--name-status", "-z", "--no-renames", `${base.stdout.trim()}...HEAD`], { cwd, on }).catch(() => null) : null;
+          const dirty = new Map(Object.entries(marks).filter(([abs]) => abs.startsWith(`${repo}/`)).map(([abs, mark]) => [abs.slice(repo.length + 1), mark]));
+          branch = scopeTo(mergeMarks(diff?.code === 0 ? parseNameStatus(diff.stdout) : new Map(), dirty), prefix);
+          fetched = true;
+        } else if (top?.code !== 0) fetched = true;
         if (!this.current(context)) return;
+        if (fetched) { this.branch = branch; this.hasBase = hasBase; this.branchLoaded = true; }
         this.marks = marks; this.error = null; this.watch(cwd, cx);
       } catch (e) { if (this.current(context)) this.error = String(e); }
       finally { if (this.context === context) this.loading = false; cx.notify(); }
@@ -179,18 +216,18 @@ export default class PlatinumFiles extends View {
   // The right-click menu: a popup mod gets the whole menu as props. Reveal,
   // Rename and Delete use the local Finder, so they are left out on a remote
   // machine.
-  menu(entry, path, cx) {
+  menu(entry, path, cx, gone = false) {
     const abs = `${this.root}/${path}`, local = !this.on, dir = abs.slice(0, abs.lastIndexOf("/"));
     const file = { file: abs, on: this.on };
     const items = [
-      ...(!entry.dir ? [
+      ...(!entry.dir && !gone ? [
         { label: "Open in Split", icon: "split-right", act: { run: ["pane.split", { direction: "right", mod: "cria-file-preview", props: file }] } },
         { label: "Open in Tab", act: { run: ["tab.new", { name: entry.name, mod: "cria-file-preview", props: file }] } },
       ] : []),
-      ...(local ? [{ label: "Reveal in Finder", sep: !entry.dir, act: { exec: { cmd: "open", args: ["-R", abs] } } }] : []),
-      { label: "Copy Path", sep: !local && !entry.dir, act: { copy: abs } },
+      ...(local && !gone ? [{ label: "Reveal in Finder", sep: !entry.dir, act: { exec: { cmd: "open", args: ["-R", abs] } } }] : []),
+      { label: "Copy Path", sep: !local && !entry.dir && !gone, act: { copy: abs } },
       { label: "Copy Relative Path", act: { copy: path } },
-      ...(local ? [
+      ...(local && !gone ? [
         { label: "Rename…", sep: true, act: { dialog: { kind: "prompt", title: `Rename “${entry.name}”`, message: "Type a new name.", value: entry.name, ok: "Rename", height: 213,
           exec: { cmd: "sh", args: ["-c", 'n="$2"; case "$n" in ""|*/*) echo "Enter a name without slashes." >&2; exit 1;; esac; d=$(dirname "$1"); [ -e "$d/$n" ] && { echo "That name is already taken." >&2; exit 1; }; mv -- "$1" "$d/$n"', "rename", abs, "{input}"] } } } },
         { label: "Move to Trash…", act: { dialog: { kind: "confirm", danger: true, title: `Move “${entry.name}” to the Trash?`, message: entry.dir ? "The folder and everything in it go to the Trash." : "The file goes to the Trash.", ok: "Move to Trash",
@@ -207,28 +244,88 @@ export default class PlatinumFiles extends View {
     return image(`mods/platinum-files/${name}.svg`).w(20).h(20).flex_none();
   }
 
+  // One tree row. A deleted file (mark D) is listed but does not open.
+  row(entry, path, depth, open, mark, index, t, toggle) {
+    const gone = mark === "D";
+    return h_flex().id(`file-${path}`).h(30).flex_none().pl(8 + depth * 22).pr(8).gap(7).items_center().rounded(0).cursor_pointer()
+      // Zebra stripes, as in the Finder's list view.
+      .bg(index % 2 ? "#eeeef6" : t.background).hover(s => s.bg(t.selected))
+      .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.menu(entry, path, cx, gone); })
+      .on_click((_e, cx) => {
+        if (entry.dir) return toggle(cx);
+        if (gone) return;
+        const file = `${this.root}/${path}`;
+        run("tab.new", { name: entry.name, mod: "cria-file-preview", props: { file, on: this.on } });
+      })
+      // Solid disclosure triangles, as in the Finder.
+      .child(entry.dir ? div().w(16).flex_none().text_size(14).text_color(t.foreground).child(open ? "▼" : "▶") : div().w(16).flex_none())
+      .child(this.icon(entry, open))
+      .child(div().flex_1().min_w(0).truncate().child(entry.name))
+      .when(Boolean(mark), el => el.child(div().text_size(14).text_color(mark === "A" ? t.ansi2 : mark === "D" || mark === "U" ? t.ansi1 : t.blocked).child(mark)));
+  }
+
   rows(prefix, depth, out, t) {
     if (out.length >= TOTAL || depth > 40) return out;
     for (const entry of this.entries.get(prefix) ?? []) {
       if (out.length >= TOTAL) break;
       const path = prefix ? `${prefix}/${entry.name}` : entry.name, open = this.folders.has(path), mark = this.marks[`${this.root}/${path}`];
-      out.push(h_flex().id(`file-${path}`).h(30).flex_none().pl(8 + depth * 22).pr(8).gap(7).items_center().rounded(0).cursor_pointer()
-        // Zebra stripes, as in the Finder's list view.
-        .bg(out.length % 2 ? "#eeeef6" : t.background).hover(s => s.bg(t.selected))
-        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.menu(entry, path, cx); })
-        .on_click((_e, cx) => {
-          if (entry.dir) return this.toggle(path, cx);
-          const file = `${this.root}/${path}`;
-          run("tab.new", { name: entry.name, mod: "cria-file-preview", props: { file, on: this.on } });
-        })
-        // Solid disclosure triangles, as in the Finder.
-        .child(entry.dir ? div().w(16).flex_none().text_size(14).text_color(t.foreground).child(open ? "▼" : "▶") : div().w(16).flex_none())
-        .child(this.icon(entry, open))
-        .child(div().flex_1().min_w(0).truncate().child(entry.name))
-        .when(Boolean(mark), el => el.child(div().text_size(14).text_color(mark === "A" ? t.ansi2 : mark === "D" || mark === "U" ? t.ansi1 : t.blocked).child(mark))));
+      out.push(this.row(entry, path, depth, open, mark, out.length, t, (cx) => this.toggle(path, cx)));
       if (entry.dir && open) this.rows(path, depth + 1, out, t);
     }
     return out;
+  }
+
+  // Branch mode: the PR's files as a tree, every folder open until closed.
+  branchList(t) {
+    return branchRows(this.branch, this.closedBranch).slice(0, TOTAL).map((r, i) => this.row({ name: r.name, dir: r.dir }, r.path, r.depth, r.open, r.mark, i, t, (cx) => {
+      if (!this.closedBranch.delete(r.path)) this.closedBranch.add(r.path);
+      cx.notify();
+    }));
+  }
+
+  // Branch mode is the default. It falls back to All when there is nothing to
+  // show: no origin/HEAD, not a repo, or a clean default branch.
+  mode() {
+    if (this.choice !== "branch") return "all";
+    return !this.branchLoaded || branchAvailable(this.hasBase, this.branch) ? "branch" : "all";
+  }
+
+  // The "Show:" pop-up and its count, in the strip under the title bar.
+  modePicker(t, count) {
+    const label = MODES.find(([id]) => id === this.mode())[1];
+    return h_flex().flex_1().min_w(0).items_center().gap(8)
+      .child("Show:")
+      .child(div().id("files-mode").flex_none().cursor_pointer().child(popup(label))
+        .on_click((_e, cx) => { cx.stop_propagation(); this.menuOpen = !this.menuOpen; if (this.menuOpen) this.refresh(cx); cx.notify(); }))
+      .child(div().flex_1())
+      .child(div().flex_none().child(count));
+  }
+
+  // The pop-up's menu. It is the panel's last child so it draws over the
+  // tree; a transparent layer behind it closes it on any click.
+  modeMenu(t) {
+    const ready = this.branchLoaded && branchAvailable(this.hasBase, this.branch);
+    const items = MODES.map(([id, name]) => {
+      const off = id === "branch" && !ready, on = this.hover === id && !off;
+      return div().id(`files-mode-${id}`).h(22).px(8).flex().items_center().gap(6).text_size(14)
+        .bg(on ? "#000000" : LIGHT).text_color(on ? LIGHT : off ? "#999999" : "#000000")
+        .child(div().w(12).child(this.mode() === id ? "✓" : "")).child(name)
+        .on_hover((hovered, cx) => { this.hover = hovered ? id : (this.hover === id ? null : this.hover); cx.notify(); })
+        .on_click((_e, cx) => {
+          cx.stop_propagation();
+          this.menuOpen = false; this.hover = null;
+          if (!off) { this.choice = id; this.refresh(cx); }
+          cx.notify();
+        });
+    });
+    return div().absolute().inset_0()
+      .child(div().id("files-mode-away").absolute().inset_0()
+        .on_click((_e, cx) => { cx.stop_propagation(); this.menuOpen = false; this.hover = null; cx.notify(); }))
+      .child(div().absolute().left(66).top(64).w(172).h(48)
+        .child(div().relative().size_full()
+          .child(div().absolute().top(2).left(2).right(0).bottom(0).bg("#00000066"))
+          .child(div().absolute().top(0).left(0).right(2).bottom(2).bg(LIGHT).border_1().border_color("#000000")
+            .child(v_flex().children(items)))));
   }
 
   render(cx) {
@@ -237,8 +334,10 @@ export default class PlatinumFiles extends View {
 
   content(cx) {
     if (key() !== this.context?.key) this.refresh(cx);
-    const t = theme();
-    return v_flex().id("files").size_full().min_h(0).rounded(0).overflow_hidden().bg(t.background).border_1().border_color(t.foreground).text_color(t.foreground).text_size(14)
+    const t = theme(), branchMode = this.mode() === "branch";
+    const items = this.entries.get("")?.length ?? 0, empty = branchMode ? this.branch.size === 0 : !items;
+    const count = branchMode ? `${this.branch.size} ${this.branch.size === 1 ? "file" : "files"}` : `${items} ${items === 1 ? "item" : "items"}`;
+    return v_flex().id("files").relative().size_full().min_h(0).rounded(0).overflow_hidden().bg(t.background).border_1().border_color(t.foreground).text_color(t.foreground).text_size(14)
       // Platinum title bar: dotted band, centred bold title.
       .child(h_flex().relative().overflow_hidden().h(36).flex_none().items_center().text_size(14)
         .child(image("mods/platinum-files/titlebar-dots.svg").absolute().top(0).left(0).w(640).h(36))
@@ -251,10 +350,11 @@ export default class PlatinumFiles extends View {
         .child(div().w(26).flex_none()))
       // The Finder's info strip under the title bar: folder name and "17 items".
       .child(h_flex().h(26).flex_none().px(10).items_center().justify_center().bg(t.surface).border_b(1).border_color(t.border).text_size(14).text_color(t.muted)
-        .child(div().min_w(0).truncate().child(this.file ?? `${this.root?.split(/[\\/]/).pop() ?? ""} · ${this.entries.get("")?.length ?? 0} ${(this.entries.get("")?.length ?? 0) === 1 ? "item" : "items"}`)))
-      .when(!this.file, el => el.child(v_flex().id("files-tree").flex_1().min_h(0).overflow_y_scrollbar().p(0).children(this.rows("", 0, [], t))
-        .when(Boolean(this.error) || !this.entries.get("")?.length, el => el.child(div().p(8).text_size(14).text_color(t.dim).child(this.error || (this.loading ? "Loading files…" : this.root ? "No files" : "No folder"))))
-        .when(this.limited, el => el.child(div().p(8).text_size(14).text_color(t.dim).child("File list limited to 500 entries per folder and 5,000 total")))))
-      .when(Boolean(this.file), el => el.child(this.code ? Editor.new(this.code).flex_1().min_h(0) : div().p(12).text_color(t.dim).child(this.fileError || "Loading file…")));
+        .child(this.file ? div().min_w(0).truncate().child(this.file) : this.modePicker(t, count)))
+      .when(!this.file, el => el.child(v_flex().id("files-tree").flex_1().min_h(0).overflow_y_scrollbar().p(0).children(branchMode ? this.branchList(t) : this.rows("", 0, [], t))
+        .when(Boolean(this.error) || empty, el => el.child(div().p(8).text_size(14).text_color(t.dim).child(this.error || (this.loading || !this.branchLoaded && branchMode ? "Loading files…" : this.root ? (branchMode ? "No changed files" : "No files") : "No folder"))))
+        .when(this.limited && !branchMode, el => el.child(div().p(8).text_size(14).text_color(t.dim).child("File list limited to 500 entries per folder and 5,000 total")))))
+      .when(Boolean(this.file), el => el.child(this.code ? Editor.new(this.code).flex_1().min_h(0) : div().p(12).text_color(t.dim).child(this.fileError || "Loading file…")))
+      .when(this.menuOpen && !this.file, el => el.child(this.modeMenu(t)));
   }
 }

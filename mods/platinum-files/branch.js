@@ -26,7 +26,15 @@ export function mergeMarks(committed, dirty) {
   return out;
 }
 
-const byName = (a, b) => a.name.localeCompare(b.name);
+// Git paths are relative to the repo top; the panel's root may be a subfolder.
+// Keeps the paths under `prefix` ("app/", or "" at the top) and strips it.
+export function scopeTo(files, prefix) {
+  const out = new Map();
+  for (const [path, mark] of files) if (path.startsWith(prefix)) out.set(path.slice(prefix.length), mark);
+  return out;
+}
+
+const byName =(a, b) => a.name.localeCompare(b.name);
 
 // Tree rows from a path→mark map. Every folder on a path is a row, open
 // unless it is in `closed`. Folders come before files at each level.
