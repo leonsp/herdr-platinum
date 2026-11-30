@@ -138,7 +138,10 @@ export default class PlatinumFiles extends View {
       try {
         for (const path of ["", ...this.folders]) {
           if (!this.current(context)) return;
-          await this.loadFolder(path, context);
+          // A folder that was expanded and is now gone (a git rm, a checkout)
+          // must not abort the refresh: drop it and carry on.
+          try { await this.loadFolder(path, context); }
+          catch (e) { if (!path) throw e; this.folders.delete(path); this.entries.delete(path); }
         }
         const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on }).catch(() => null);
         const marks = {};
