@@ -181,6 +181,12 @@ Mods in this repo:
 
 - `platinum-open` (needs `cria-file-preview`): the open-by-path
   dialog. Same folder layout as the other mods; no layout block needed.
+- `platinum-link` (needs `cria-file-preview` and a Herdr with link handlers,
+  PR 1203): `link.js` previews a Cmd-clicked local file path in a right
+  split. URLs, directories, binaries and remote paths pass to the OS opener.
+  `mod.json` declares `link_handlers` (a `file` rule) and `place: none`. The
+  layout root lists it: `"link_handlers": ["platinum-link"]`.
+  `node --test decide.test.js` covers the open-or-pass rule.
 - `platinum-menu`: modified copy of Herdr's `menu` mod, the right-click menu
   for spaces, tabs and terminals. Opened by `platinum-spaces` and
   `platinum-tabs`, and by the layout root's `"terminal_menu":

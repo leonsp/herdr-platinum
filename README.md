@@ -20,6 +20,8 @@ mods/platinum-menu/      right-click menus (space, tab, terminal)
 mods/platinum-new-menu/  the + menu: terminal, agents, spaces, worktrees
 mods/platinum-worktree/  New, Open and Remove worktree dialogs
 mods/platinum-open/      open a file by path
+mods/platinum-link/      Cmd-click a file path in a terminal to preview it
+                         in a split; other links use the OS opener
 mods/platinum-context/   right-click menu for Files and Changes rows
 mods/platinum-dialog/    Platinum alert and rename prompt
 mods/platinum-diff/      one file's diff in a split or tab
@@ -48,7 +50,7 @@ From a clone, link each mod into Herdr's home and check it:
 
 ```sh
 H=~/.config/herdr-app
-for m in bar pane files changes tabs spaces agents grip menu new-menu worktree open context dialog diff toast help minesweeper; do
+for m in bar pane files changes tabs spaces agents grip menu new-menu worktree open link context dialog diff toast help minesweeper; do
   ln -s "$(pwd)/mods/platinum-$m" "$H/mods/platinum-$m"
   herdr-app check "$H/mods/platinum-$m"
 done

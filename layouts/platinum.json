@@ -8,6 +8,7 @@
   "ui_font": "Geneva",
   "terminal_menu": "platinum-menu",
   "toast": "platinum-toast",
+  "link_handlers": ["platinum-link"],
   "titlebar": "none",
   "traffic_lights": [14, 7],
   "children": [
