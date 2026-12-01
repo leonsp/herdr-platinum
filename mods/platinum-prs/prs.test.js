@@ -1,0 +1,113 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { buildQuery, parse, visible, sortPrs, BUCKETS } from "./prs.js";
+
+// A PullRequest node as GraphQL returns it.
+const node = (over = {}) => ({
+  url: "https://github.com/o/r/pull/1",
+  title: "T",
+  number: 1,
+  isDraft: false,
+  mergeable: "MERGEABLE",
+  updatedAt: "2026-01-01T00:00:00Z",
+  repository: { nameWithOwner: "o/r" },
+  latestReviews: { nodes: [] },
+  commits: { nodes: [{ commit: { statusCheckRollup: { state: "SUCCESS" } } }] },
+  ...over,
+});
+const review = (state, login = "a", type = "User") => ({ state, author: { login, __typename: type } });
+const reply = (mine = [], assigned = [], requested = []) => ({
+  data: { mine: { nodes: mine }, assigned: { nodes: assigned }, requested: { nodes: requested } },
+});
+const withReviews = (...nodes) => node({ latestReviews: { nodes } });
+const pr = (over = {}) => ({
+  url: "u", repo: "o/r", number: 1, title: "t", draft: false, conflict: false,
+  ci: "pass", approvals: 0, mine: true, updatedAt: "2026-01-01T00:00:00Z", ...over,
+});
+
+test("parse counts distinct latest APPROVED reviews", () => {
+  const n = withReviews(review("APPROVED", "a"), review("APPROVED", "b"), review("COMMENTED", "c"), review("CHANGES_REQUESTED", "d"));
+  assert.equal(parse(reply([n]))[0].approvals, 2);
+});
+
+test("parse ignores bot approvals", () => {
+  const n = withReviews(review("APPROVED", "cursor", "Bot"), review("APPROVED", "a"));
+  assert.equal(parse(reply([n]))[0].approvals, 1);
+});
+
+test("parse survives a null review author", () => {
+  const n = withReviews({ state: "APPROVED", author: null });
+  assert.equal(parse(reply([n]))[0].approvals, 0);
+});
+
+test("parse maps CI", () => {
+  const ci = (state) => parse(reply([node({ commits: { nodes: [{ commit: { statusCheckRollup: state && { state } } }] } })]))[0].ci;
+  assert.equal(ci("SUCCESS"), "pass");
+  assert.equal(ci("FAILURE"), "fail");
+  assert.equal(ci("ERROR"), "fail");
+  assert.equal(ci("PENDING"), "pending");
+  assert.equal(ci("EXPECTED"), "pending");
+  assert.equal(ci(null), "none");
+  assert.equal(parse(reply([node({ commits: { nodes: [] } })]))[0].ci, "none");
+});
+
+test("parse flags conflict only for CONFLICTING", () => {
+  const c = (m) => parse(reply([node({ mergeable: m })]))[0].conflict;
+  assert.equal(c("CONFLICTING"), true);
+  assert.equal(c("UNKNOWN"), false);
+  assert.equal(c("MERGEABLE"), false);
+});
+
+test("parse merges the three searches by url", () => {
+  const a = node({ url: "A" }), b = node({ url: "B" }), c = node({ url: "C" });
+  const out = parse(reply([a], [c], [a, b]));
+  assert.equal(out.length, 3);
+  const by = Object.fromEntries(out.map((p) => [p.url, p.mine]));
+  assert.deepEqual(by, { A: true, B: false, C: true });
+});
+
+test("parse tolerates missing aliases and non-PR nodes", () => {
+  assert.deepEqual(parse({ data: null }), []);
+  assert.deepEqual(parse({}), []);
+  assert.deepEqual(parse(reply([{}], [], [])), []);
+});
+
+test("parse carries draft, repo, number, title and updatedAt", () => {
+  const p = parse(reply([node({ isDraft: true, number: 7, title: "X", updatedAt: "Z" })]))[0];
+  assert.deepEqual([p.draft, p.repo, p.number, p.title, p.updatedAt], [true, "o/r", 7, "X", "Z"]);
+});
+
+test("visible zero is exactly 0; one is >= 1; two is >= 2", () => {
+  const list = [0, 1, 2, 3].map((n) => pr({ url: String(n), approvals: n }));
+  const ids = (b) => visible(list, b, false).map((p) => p.approvals);
+  assert.deepEqual(ids("zero"), [0]);
+  assert.deepEqual(ids("one"), [1, 2, 3]);
+  assert.deepEqual(ids("two"), [2, 3]);
+});
+
+test("visible hides requested-only PRs unless requested is true", () => {
+  const list = [pr({ url: "m" }), pr({ url: "r", mine: false })];
+  assert.deepEqual(visible(list, "zero", false).map((p) => p.url), ["m"]);
+  assert.deepEqual(visible(list, "zero", true).map((p) => p.url), ["m", "r"]);
+});
+
+test("sortPrs puts conflict and CI failure first, then oldest updatedAt", () => {
+  const list = [
+    pr({ url: "new", updatedAt: "2026-03-01" }),
+    pr({ url: "old", updatedAt: "2026-01-01" }),
+    pr({ url: "conf", conflict: true, updatedAt: "2026-05-01" }),
+    pr({ url: "fail", ci: "fail", updatedAt: "2026-04-01" }),
+  ];
+  assert.deepEqual(sortPrs(list).map((p) => p.url), ["fail", "conf", "old", "new"]);
+  assert.equal(list[0].url, "new");
+});
+
+test("buildQuery names the three searches", () => {
+  const q = buildQuery();
+  for (const s of ["author:@me", "assignee:@me", "review-requested:@me"]) assert.ok(q.includes(s), s);
+});
+
+test("BUCKETS has the three labels in order", () => {
+  assert.deepEqual(BUCKETS.map((b) => b.label), ["0 approvals", ">= 1 approval", ">= 2 approvals"]);
+  assert.deepEqual(BUCKETS.map((b) => b.id), ["zero", "one", "two"]);
+});
