@@ -13,6 +13,8 @@ const REFRESH_MS = 60000;
 const GH = 'PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"; gh api graphql -f query="$1"';
 const CI_COLOR = { pass: "#339933", fail: "#cc2222", pending: "#cc9900" };
 const FONT = "Lucida Grande";
+// The popup button is narrow, since the checkbox shares its line.
+const SHORT = { zero: "0", one: "≥ 1", two: "≥ 2" };
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -99,11 +101,11 @@ export default class Prs extends View {
     return div().id("pr-bucket").flex_1().min_w(0).cursor_pointer()
       .rounded(3).border_1().border_color("#000000").bg("#808080")
       .on_click(() => openOverlay({ mod: "platinum-prs", kind: "popup", width: 202, height: 124, frame: "none", props: { menu: true } }))
-      .tooltip("Choose which approval count to list")
+      .tooltip(`Showing PRs with ${bucketOf().label}. Click to change.`)
       .child(div().pr(1).pb(1).rounded(2).bg("#808080").child(div().pt(1).pl(1).rounded(2).bg("#ffffff")
         .child(h_flex().h(20).px(8).gap(6).items_center().bg(t.chrome).hover((s) => s.bg(t.hover))
           .text_size(13).font_family(FONT).font_bold().text_color(t.foreground)
-          .child(div().flex_1().truncate().child(bucketOf().label))
+          .child(div().flex_1().truncate().child(SHORT[bucketOf().id]))
           .child(div().flex_none().text_size(10).child("▼")))));
   }
 
@@ -174,9 +176,7 @@ export default class Prs extends View {
         .child(div().flex_1())
         .child(bevelBox(t, div().text_size(13).text_color(t.foreground).child(this.busy ? "…" : "↻"))
           .id("pr-refresh").mr(6).on_click((_e, cx) => this.refresh(cx)).tooltip("Refresh")))))
-      .child(v_flex().flex_none().px(8).py(6).gap(6)
-        .child(h_flex().child(this.popupButton(t)))
-        .child(this.checkbox(t)))
+      .child(h_flex().flex_none().h(30).px(8).gap(10).items_center().child(this.popupButton(t)).child(this.checkbox(t)))
       .when(Boolean(this.error), (el) => el.child(div().flex_none().px(8).py(2).text_size(13).text_color("#cc2222").child(this.error)))
       .child(div().flex_1().min_h(0).child(v_flex().id("pr-list").size_full().min_h(0).bg(t.chrome).overflow_y_scrollbar().mode("always")
         .when(!this.prs && !this.error, (el) => el.child(div().px(12).py(6).text_size(13).text_color(t.dim).child("Loading…")))
