@@ -38,6 +38,13 @@
                   "content": {
                     "mod": "platinum-agents"
                   }
+                },
+                {
+                  "id": "prs",
+                  "type": "block",
+                  "content": {
+                    "mod": "platinum-prs"
+                  }
                 }
               ],
               "size": {

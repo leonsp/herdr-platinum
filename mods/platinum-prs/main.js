@@ -1,0 +1,163 @@
+// Pull Requests: your open PRs (authored or assigned, and optionally
+// review-requested) by approval count, with CI, conflict and draft marks.
+// One `gh api graphql` call per refresh. No LLM calls. Styled after the
+// Platinum Agents mod.
+
+import { View, div, image } from "gpui-kit";
+import { v_flex, h_flex } from "gpui-base";
+import { exec, theme, shared, setShared, openOverlay, closeOverlay, props, layout } from "herdr";
+import { buildQuery, parse, visible, sortPrs, BUCKETS } from "./prs.js";
+
+const REFRESH_MS = 60000;
+// A GUI app's PATH lacks Homebrew, where gh usually lives.
+const GH = 'PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"; gh api graphql -f query="$1"';
+const CI_COLOR = { pass: "#339933", fail: "#cc2222", pending: "#cc9900" };
+const FONT = "Lucida Grande";
+
+function find(node, id) {
+  if (node?.id === id) return node;
+  for (const child of node?.children ?? []) {
+    const found = find(child, id);
+    if (found) return found;
+  }
+  return null;
+}
+
+const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 160;
+
+// Platinum push button: black outline, white top-left, grey bottom-right.
+// The caller adds the id, tooltip and click.
+const bevelBox = (t, kid) => div().flex_none().rounded(3).border_1().border_color("#000000").bg("#808080")
+  .child(div().pr(1).pb(1).rounded(2).bg("#808080").child(div().pt(1).pl(1).rounded(2).bg("#ffffff")
+    .child(div().w(20).h(16).flex().items_center().justify_center().bg(t.chrome).hover((s) => s.bg(t.hover)).child(kid))));
+
+// Raised 2px bevel: white top and left, grey bottom and right.
+const raised = (kid) => div().size_full().bg("#808080").pr(1).pb(2)
+  .child(div().size_full().bg("#ffffff").pt(2).pl(2).child(kid));
+
+const bucketOf = () => BUCKETS.find((b) => b.id === shared("prs.bucket")) ?? BUCKETS[0];
+const wantsRequested = () => shared("prs.requested") === true;
+
+export default class Prs extends View {
+  init(_props, cx) {
+    if (props()?.menu) return;
+    this.prs = null;
+    this.error = null;
+    this.busy = false;
+    this.refresh(cx);
+    cx.timer.every(REFRESH_MS, (cx) => this.refresh(cx));
+  }
+
+  // Keeps the last good list when gh fails or GitHub reports errors.
+  refresh(cx) {
+    if (this.busy) return;
+    this.busy = true;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        const r = await exec("sh", ["-c", GH, "prs", buildQuery()]);
+        const reply = JSON.parse(r.stdout);
+        if (reply.errors?.length) throw new Error("GitHub returned errors");
+        this.prs = parse(reply);
+        this.error = null;
+      } catch (e) {
+        const text = String(e?.stderr || e?.message || e).trim().split("\n")[0];
+        this.error = `gh failed: ${text}`.slice(0, 120);
+      } finally {
+        this.busy = false;
+        cx.notify();
+      }
+    });
+  }
+
+  // The bucket popup: a Mac OS 9 menu, black outline, grey face, blue
+  // selection with white text, a check mark for the current choice.
+  menu(t) {
+    const on = bucketOf().id;
+    const rows = BUCKETS.map((b) => h_flex()
+      .id(`bucket-${b.id}`)
+      .h(22).px(10).gap(8).items_center()
+      .text_size(14).font_family(FONT).font_bold().text_color("#000000")
+      .hover((el) => el.bg("#3366aa").text_color("#ffffff"))
+      .on_click(() => {
+        setShared("prs.bucket", b.id);
+        closeOverlay(props().overlay);
+      })
+      .child(div().w(12).flex_none().child(b.id === on ? "✓" : ""))
+      .child(div().flex_1().child(b.label)));
+    const title = div().h(22).px(10).flex().items_center().text_size(14).font_family(FONT).font_bold().text_color("#808080").child("Show PRs with");
+    // The drop shadow is a dark block offset 2px down and right, behind.
+    return div().relative().w_full().child(div().absolute().top(2).left(2).right(0).bottom(0).bg("#00000066")).child(
+      div().relative().mr(2).mb(2).border(1).border_color("#000000").bg("#808080").pr(1).pb(1).child(
+        div().bg("#ffffff").pt(1).pl(1).child(
+          v_flex().w_full().py(2).bg("#dddddd")
+            .child(title)
+            .child(v_flex().px(2).py(2).child(div().h(1).bg("#808080")).child(div().h(1).bg("#ffffff")))
+            .children(rows))));
+  }
+
+  // The bucket popup button: bevelled face, label, a black triangle at the right.
+  popupButton(t) {
+    return div().id("pr-bucket").flex_1().min_w(0).cursor_pointer()
+      .rounded(3).border_1().border_color("#000000").bg("#808080")
+      .on_click(() => openOverlay({ mod: "platinum-prs", kind: "popup", width: 202, height: 124, frame: "none", props: { menu: true } }))
+      .tooltip("Choose which approval count to list")
+      .child(div().pr(1).pb(1).rounded(2).bg("#808080").child(div().pt(1).pl(1).rounded(2).bg("#ffffff")
+        .child(h_flex().h(20).px(8).gap(6).items_center().bg(t.chrome).hover((s) => s.bg(t.hover))
+          .text_size(13).font_family(FONT).font_bold().text_color(t.foreground)
+          .child(div().flex_1().truncate().child(bucketOf().label))
+          .child(div().flex_none().text_size(10).child("▼")))));
+  }
+
+  // A Platinum checkbox: square, black outline, white face, a check when on.
+  checkbox(t) {
+    const on = wantsRequested();
+    return h_flex().id("pr-requested").flex_none().gap(6).items_center().cursor_pointer()
+      .on_click((_e, cx) => {
+        setShared("prs.requested", !on);
+        cx.notify();
+      })
+      .child(div().w(14).h(14).flex_none().border_1().border_color("#000000").bg("#ffffff")
+        .flex().items_center().justify_center().text_size(12).font_bold().text_color("#000000")
+        .child(on ? "✓" : ""))
+      .child(div().text_size(13).font_family(FONT).font_bold().text_color(t.foreground).child("Review requested"));
+  }
+
+  row(t, p) {
+    const short = p.repo.split("/").pop();
+    return h_flex().id(`pr-${p.url}`)
+      .h(26).flex_none().pl(8).pr(8).gap(6).items_center().cursor_pointer()
+      .text_size(13).font_family(FONT).font_bold().text_color(t.foreground)
+      .hover((s) => s.bg(t.selected))
+      .tooltip(`${p.repo}#${p.number} ${p.title}`)
+      .on_click(() => { exec("open", [p.url]).catch(() => {}); })
+      .child(div().w(14).flex_none().flex().items_center().justify_center()
+        .when(p.ci !== "none", (el) => el.child(div().size(10).rounded(5).bg(CI_COLOR[p.ci]))))
+      .child(div().w(14).flex_none().text_size(13).text_color("#cc2222").child(p.conflict ? "⚠" : ""))
+      .child(div().flex_1().min_w(0).truncate().child(`${short}#${p.number} ${p.title}`))
+      .when(p.draft, (el) => el.child(div().flex_none().text_color(t.dim).child("draft")));
+  }
+
+  render(cx) {
+    const t = theme();
+    if (props()?.menu) return this.menu(t);
+    if (narrow()) return v_flex().size_full().min_h(0).bg(t.chrome).border_t(1).border_color(t.border);
+    const list = this.prs ? sortPrs(visible(this.prs, bucketOf().id, wantsRequested())) : [];
+    return v_flex().size_full().min_h(0).bg(t.chrome).border_t(1).border_color(t.border).text_size(14)
+      .child(div().flex_none().h(32).child(raised(h_flex()
+        .relative().overflow_hidden().size_full().items_center()
+        .child(image("mods/platinum-prs/dots-emboss.svg").absolute().top(0).left(0).w(640).h(36))
+        .child(div().w(26).flex_none())
+        .child(div().flex_1())
+        .child(div().px(10).h(20).flex().items_center().bg(t.chrome).font_family(FONT).font_bold().text_size(14).text_color(t.foreground).child("Pull Requests"))
+        .child(div().flex_1())
+        .child(bevelBox(t, div().text_size(13).text_color(t.foreground).child(this.busy ? "…" : "↻"))
+          .id("pr-refresh").mr(6).on_click((_e, cx) => this.refresh(cx)).tooltip("Refresh")))))
+      .child(h_flex().flex_none().h(30).px(8).gap(12).items_center().child(this.popupButton(t)).child(this.checkbox(t)))
+      .when(Boolean(this.error), (el) => el.child(div().flex_none().px(8).py(2).text_size(13).text_color("#cc2222").child(this.error)))
+      .child(div().flex_1().min_h(0).child(v_flex().id("pr-list").size_full().min_h(0).bg(t.chrome).overflow_y_scrollbar().mode("always")
+        .when(!this.prs && !this.error, (el) => el.child(div().px(12).py(6).text_size(13).text_color(t.dim).child("Loading…")))
+        .when(Boolean(this.prs) && list.length === 0, (el) => el.child(div().px(12).py(6).text_size(13).text_color(t.dim).child("No pull requests")))
+        .children(list.map((p) => this.row(t, p)))));
+  }
+}
