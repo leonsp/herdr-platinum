@@ -174,8 +174,9 @@ Mods:
   `gh api graphql` call through `sh` (PATH gets Homebrew added) at start,
   every 60s and on the refresh button, with no LLM calls. One query holds
   three searches: `author:@me`, `assignee:@me` and `review-requested:@me`.
-  Approvals are distinct reviewers whose latest review is APPROVED, bots
-  excluded. A popup menu picks 0, >= 1 or >= 2 approvals (shared key
+  Archived repos are left out (`archived:false`). Approvals are distinct
+  reviewers whose latest opinionated review (not a comment) is APPROVED,
+  bots excluded. A popup menu picks 0, >= 1 or >= 2 approvals (shared key
   `prs.bucket`); a checkbox adds review-requested PRs (`prs.requested`).
   Rows show a CI dot (green, red, amber), a red warning sign for a merge
   conflict, and "draft". Clicking a row runs `open <url>`. Conflicts and CI

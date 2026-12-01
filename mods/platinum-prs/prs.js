@@ -16,20 +16,22 @@ const SEARCHES = [
 const FIELDS = `... on PullRequest {
   url title number isDraft mergeable updatedAt
   repository { nameWithOwner }
-  latestReviews(first: 30) { nodes { state author { login __typename } } }
+  latestOpinionatedReviews(first: 30) { nodes { state author { login __typename } } }
   commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
 }`;
 
 // One document, three searches, so a refresh is one gh call.
 export function buildQuery() {
   const parts = SEARCHES.map(([alias, q]) =>
-    `${alias}: search(query: "is:pr is:open ${q}", type: ISSUE, first: 100) { nodes { ${FIELDS} } }`);
+    `${alias}: search(query: "is:pr is:open archived:false ${q}", type: ISSUE, first: 100) { nodes { ${FIELDS} } }`);
   return `{ ${parts.join("\n")} }`;
 }
 
 const CI = { SUCCESS: "pass", FAILURE: "fail", ERROR: "fail", PENDING: "pending", EXPECTED: "pending" };
 
-const approvals = (n) => (n.latestReviews?.nodes ?? [])
+// Opinionated reviews leave out COMMENTED, so an approver who later replies
+// to a thread still counts.
+const approvals = (n) => (n.latestOpinionatedReviews?.nodes ?? [])
   .filter((r) => r?.state === "APPROVED" && r.author && r.author.__typename !== "Bot").length;
 
 const ciOf = (n) => CI[n.commits?.nodes?.[0]?.commit?.statusCheckRollup?.state] ?? "none";
@@ -61,6 +63,22 @@ export function parse(reply) {
     }
   }
   return [...out.values()];
+}
+
+// Turns gh's exec result into { prs, error }. exec resolves on a non-zero
+// exit, so the exit code is checked first. Partial data from GitHub is kept
+// and the errors become a warning; prs is null only when nothing usable came
+// back, and the caller then keeps its last list.
+export function fromExec({ code, stdout, stderr }) {
+  if (code !== 0) {
+    const line = String(stderr ?? "").trim().split("\n")[0];
+    return { prs: null, error: line || `gh exited with ${code}` };
+  }
+  let body;
+  try { body = JSON.parse(stdout); } catch { return { prs: null, error: "GitHub sent an unreadable reply" }; }
+  const message = body?.errors?.[0]?.message;
+  if (!body?.data) return { prs: null, error: message ?? "GitHub sent no data" };
+  return { prs: parse(body), error: message ? `Some results are missing: ${message}` : null };
 }
 
 const MIN = { zero: [0, 0], one: [1, Infinity], two: [2, Infinity] };

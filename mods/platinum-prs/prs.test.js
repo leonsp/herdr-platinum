@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildQuery, parse, visible, sortPrs, BUCKETS } from "./prs.js";
+import { buildQuery, parse, visible, sortPrs, fromExec, BUCKETS } from "./prs.js";
 
 // A PullRequest node as GraphQL returns it.
 const node = (over = {}) => ({
@@ -11,7 +11,7 @@ const node = (over = {}) => ({
   mergeable: "MERGEABLE",
   updatedAt: "2026-01-01T00:00:00Z",
   repository: { nameWithOwner: "o/r" },
-  latestReviews: { nodes: [] },
+  latestOpinionatedReviews: { nodes: [] },
   commits: { nodes: [{ commit: { statusCheckRollup: { state: "SUCCESS" } } }] },
   ...over,
 });
@@ -19,7 +19,7 @@ const review = (state, login = "a", type = "User") => ({ state, author: { login,
 const reply = (mine = [], assigned = [], requested = []) => ({
   data: { mine: { nodes: mine }, assigned: { nodes: assigned }, requested: { nodes: requested } },
 });
-const withReviews = (...nodes) => node({ latestReviews: { nodes } });
+const withReviews = (...nodes) => node({ latestOpinionatedReviews: { nodes } });
 const pr = (over = {}) => ({
   url: "u", repo: "o/r", number: 1, title: "t", draft: false, conflict: false,
   ci: "pass", approvals: 0, mine: true, updatedAt: "2026-01-01T00:00:00Z", ...over,
@@ -110,4 +110,47 @@ test("buildQuery names the three searches", () => {
 test("BUCKETS has the three labels in order", () => {
   assert.deepEqual(BUCKETS.map((b) => b.label), ["0 approvals", ">= 1 approval", ">= 2 approvals"]);
   assert.deepEqual(BUCKETS.map((b) => b.id), ["zero", "one", "two"]);
+});
+
+test("buildQuery asks for opinionated reviews, so a comment keeps an approval", () => {
+  assert.ok(buildQuery().includes("latestOpinionatedReviews"));
+  assert.ok(!buildQuery().includes("latestReviews"));
+});
+
+test("fromExec reports gh's stderr on a non-zero exit", () => {
+  const r = fromExec({ code: 4, stdout: "", stderr: "To get started with GitHub CLI, run: gh auth login\nmore" });
+  assert.equal(r.prs, null);
+  assert.equal(r.error, "To get started with GitHub CLI, run: gh auth login");
+});
+
+test("fromExec names the exit code when stderr is empty", () => {
+  assert.equal(fromExec({ code: 127, stdout: "", stderr: "" }).error, "gh exited with 127");
+});
+
+test("fromExec reports an unreadable reply", () => {
+  assert.equal(fromExec({ code: 0, stdout: "<html>", stderr: "" }).error, "GitHub sent an unreadable reply");
+});
+
+test("fromExec keeps partial data and warns about the errors", () => {
+  const body = { ...reply([node()]), errors: [{ message: "SAML enforcement" }] };
+  const r = fromExec({ code: 0, stdout: JSON.stringify(body), stderr: "" });
+  assert.equal(r.prs.length, 1);
+  assert.equal(r.error, "Some results are missing: SAML enforcement");
+});
+
+test("fromExec returns null prs when errors come with no data", () => {
+  const r = fromExec({ code: 0, stdout: JSON.stringify({ data: null, errors: [{ message: "bad" }] }), stderr: "" });
+  assert.equal(r.prs, null);
+  assert.equal(r.error, "bad");
+});
+
+test("fromExec returns prs and no error on success", () => {
+  const r = fromExec({ code: 0, stdout: JSON.stringify(reply([node()])), stderr: "" });
+  assert.equal(r.prs.length, 1);
+  assert.equal(r.error, null);
+});
+
+test("buildQuery leaves out archived repos in every search", () => {
+  const q = buildQuery();
+  assert.equal(q.split("archived:false").length - 1, 3);
 });

@@ -6,7 +6,7 @@
 import { View, div, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { exec, theme, shared, setShared, openOverlay, closeOverlay, props, layout } from "herdr";
-import { buildQuery, parse, visible, sortPrs, BUCKETS } from "./prs.js";
+import { buildQuery, fromExec, visible, sortPrs, BUCKETS } from "./prs.js";
 
 const REFRESH_MS = 60000;
 // A GUI app's PATH lacks Homebrew, where gh usually lives.
@@ -56,14 +56,11 @@ export default class Prs extends View {
     cx.notify();
     cx.spawn(async (cx) => {
       try {
-        const r = await exec("sh", ["-c", GH, "prs", buildQuery()]);
-        const reply = JSON.parse(r.stdout);
-        if (reply.errors?.length) throw new Error("GitHub returned errors");
-        this.prs = parse(reply);
-        this.error = null;
+        const { prs, error } = fromExec(await exec("sh", ["-c", GH, "prs", buildQuery()]));
+        if (prs) this.prs = prs;
+        this.error = error ? error.slice(0, 120) : null;
       } catch (e) {
-        const text = String(e?.stderr || e?.message || e).trim().split("\n")[0];
-        this.error = `gh failed: ${text}`.slice(0, 120);
+        this.error = `gh failed: ${String(e?.message ?? e)}`.slice(0, 120);
       } finally {
         this.busy = false;
         cx.notify();
