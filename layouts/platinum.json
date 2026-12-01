@@ -159,11 +159,6 @@
       "font": "Monaco",
       "font_size": 14,
       "ui_font": "Geneva",
-      "titlebar": "none",
-      "traffic_lights": [
-        14,
-        7
-      ],
       "preview": "layouts/platinum.svg"
     },
     {
@@ -178,6 +173,11 @@
     }
   ],
   "theme": "platinum",
+  "titlebar": "none",
+  "traffic_lights": [
+    14,
+    7
+  ],
   "divider": {
     "width": 1,
     "color": "border"
