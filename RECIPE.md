@@ -138,8 +138,8 @@ column with `titlebar: "none"`, `traffic_lights: [14, 7]`, `font: "Monaco"`,
 
 1. block `titlebar`, 28px, `window_drag`, mod `platinum-bar`.
 2. row `body`, 1px `border` dividers, holding column `sidebar` (240px, min
-   40, max 480, `surface`; blocks `spaces` = `platinum-spaces` and `agents` =
-   `platinum-agents`), column `work` (`canvas`; block `tabs` 40px =
+   40, max 480, `surface`; blocks `spaces` = `platinum-spaces`, `agents` =
+   `platinum-agents` and `prs` = `platinum-prs`), column `work` (`canvas`; block `tabs` 40px =
    `platinum-tabs`, then block `main` showing the active tab with pane
    options gap 8, radius 0, background `surface`, border and focus 1px
    `#000000`, `lone: true`, header mod `platinum-pane`, 26px, top, reveal
@@ -168,6 +168,19 @@ Mods:
   and `tab-left-fill.svg`, `tab-left-line.svg`, `tab-right-fill.svg`,
   `tab-right-line.svg` (14x32 tab caps). SVGs are one-colour masks tinted by
   `text_color`, so each cap is a fill layer and an outline layer.
+- `platinum-prs`: Pull Requests, the bottom sidebar pane. Not a copy of a
+  Herdr mod. `prs.js` is pure (no imports; `node --test prs.test.js`): the
+  GraphQL query, parsing, bucketing and sorting. `main.js` runs one
+  `gh api graphql` call through `sh` (PATH gets Homebrew added) at start,
+  every 60s and on the refresh button, with no LLM calls. One query holds
+  three searches: `author:@me`, `assignee:@me` and `review-requested:@me`.
+  Approvals are distinct reviewers whose latest review is APPROVED, bots
+  excluded. A popup menu picks 0, >= 1 or >= 2 approvals (shared key
+  `prs.bucket`); a checkbox adds review-requested PRs (`prs.requested`).
+  Rows show a CI dot (green, red, amber), a red warning sign for a merge
+  conflict, and "draft". Clicking a row runs `open <url>`. Conflicts and CI
+  failures sort first. Clarus the Dogcow (`clarus.png`, a click shows
+  "Moof!") sits at the bottom of this pane. Art: `dots-emboss.svg`.
 - `platinum-grip`: the status bar. `herdr` functions: `exec`, `focused`,
   `panes`, `run`, `settings`, `spaces`, `theme`. Runs
   `git --no-optional-locks status --porcelain=v1 -b -uno` in the focused

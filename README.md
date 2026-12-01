@@ -17,6 +17,9 @@ mods/platinum-changes/   Changes panel with square corners and buttons
 mods/platinum-tabs/      tab bar in Platinum grays, 14px text
 mods/platinum-spaces/    Spaces sidebar, 14px text, square selection
 mods/platinum-agents/    Agents list, 14px text, square rows
+mods/platinum-prs/       Pull Requests list: your open PRs by approval
+                         count, with CI, conflict and draft marks. Uses gh
+                         only. Clarus the Dogcow lives here
 mods/platinum-menu/      right-click menus (space, tab, terminal)
 mods/platinum-new-menu/  the + menu: terminal, agents, spaces, worktrees
 mods/platinum-worktree/  New, Open and Remove worktree dialogs
@@ -51,7 +54,7 @@ From a clone, link each mod into Herdr's home and check it:
 
 ```sh
 H=~/.config/herdr-app
-for m in bar pane files changes tabs spaces agents grip menu new-menu worktree open link context dialog diff toast help minesweeper; do
+for m in bar pane files changes tabs spaces agents prs grip menu new-menu worktree open link context dialog diff toast help minesweeper; do
   ln -s "$(pwd)/mods/platinum-$m" "$H/mods/platinum-$m"
   herdr-app check "$H/mods/platinum-$m"
 done

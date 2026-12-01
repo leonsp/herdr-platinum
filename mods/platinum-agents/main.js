@@ -102,7 +102,6 @@ export default class Agents extends View {
   init(_props, cx) {
     if (props()?.sortMenu) return;
     this.folded = new Set();
-    this.moof = false;
     // Each agent's last state and when it changed (ms), kept across restarts.
     try { this.changed = JSON.parse(localStorage.getItem("changed") ?? "{}"); } catch { this.changed = {}; }
     if (!this.changed || typeof this.changed !== "object" || Array.isArray(this.changed)) this.changed = {};
@@ -190,28 +189,6 @@ export default class Agents extends View {
       ),
       ),
     );
-  }
-
-  // Clarus the Dogcow: a click shows "Moof!" for a moment.
-  clarus(t) {
-    return div().flex_none().h(110).relative().bg(t.chrome)
-      .child(div().id("clarus").absolute().bottom(4).right(10).cursor_pointer()
-        // The top row of the picture is transparent; clip it, as its edge draws a faint line.
-        .child(div().w(128).h(104).overflow_hidden().child(image("mods/platinum-agents/clarus.png").w(128).h(106).flex_none().mt(-2)))
-        .on_click((_e, cx) => {
-          this.moof = true;
-          cx.notify();
-          this.moofTimer?.cancel?.();
-          this.moofTimer = cx.timer.after(1500, (cx) => {
-            this.moof = false;
-            cx.notify();
-          });
-        }))
-      .when(this.moof, (el) => el.child(
-        div().absolute().top(0).right(120).px(10).h(22).flex().items_center().rounded(11)
-          .bg("#ffffff").border_1().border_color("#000000")
-          .font_family("Lucida Grande").font_bold().text_size(14).text_color("#dd2211")
-          .child("Moof!")));
   }
 
   peek(addr) {
@@ -503,8 +480,7 @@ export default class Agents extends View {
         el.child(div().px(12).text_size(14).text_color(t.dim).child("No agent status yet. Agents show up here when they report their status. Older versions and agents inside tmux may not.")),
       )
       .child(div().flex_1().min_h(0).child(sunken(v_flex().size_full().min_h(0).bg(t.chrome)
-        .child(div().flex_1().min_h(0).child(v_flex().id("ag-list").size_full().min_h(0).bg(t.chrome).px(0).overflow_y_scrollbar().mode("always").children(rows)))
-        .when(!collapsed, (el) => el.child(this.clarus(t))))))
+        .child(div().flex_1().min_h(0).child(v_flex().id("ag-list").size_full().min_h(0).bg(t.chrome).px(0).overflow_y_scrollbar().mode("always").children(rows))))))
       .when(collapsed, (el) =>
         el.child(
           h_flex()
