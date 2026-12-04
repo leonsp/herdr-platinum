@@ -184,7 +184,7 @@ Mods:
   failures sort first. Right-click a row for "Hide for 24 Hours", "Hide for 7
   Days" or "Remove" (until the PR closes), through `platinum-context`. Expiries
   live in `shared("prs.hidden")` as `{url: ms}`; a clean refresh prunes expired
-  and closed entries. A "N hidden · Show all" line clears them. Clarus the Dogcow (`clarus.png`, a click shows
+  and closed entries. A "N hidden · Unhide" line clears them. Clarus the Dogcow (`clarus.png`, a click shows
   "Moof!") sits at the bottom of this pane. Art: `dots-emboss.svg`.
 - `platinum-grip`: the status bar. `herdr` functions: `exec`, `focused`,
   `panes`, `run`, `settings`, `spaces`, `theme`. Runs
