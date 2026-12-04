@@ -6,7 +6,10 @@
 import { View, div, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { exec, theme, shared, setShared, openOverlay, closeOverlay, props, layout } from "herdr";
-import { buildQuery, fromExec, visible, sortPrs, BUCKETS } from "./prs.js";
+import {
+  buildQuery, fromExec, visible, sortPrs, BUCKETS,
+  hide, withoutHidden, countHidden, prune, DAY,
+} from "./prs.js";
 
 const REFRESH_MS = 60000;
 // A GUI app's PATH lacks Homebrew, where gh usually lives.
@@ -39,6 +42,7 @@ const raised = (kid) => div().size_full().bg("#808080").pr(1).pb(2)
 
 const bucketOf = () => BUCKETS.find((b) => b.id === shared("prs.bucket")) ?? BUCKETS[0];
 const wantsRequested = () => shared("prs.requested") === true;
+const hiddenMap = () => shared("prs.hidden") ?? {};
 
 export default class Prs extends View {
   init(_props, cx) {
@@ -59,7 +63,12 @@ export default class Prs extends View {
     cx.spawn(async (cx) => {
       try {
         const { prs, error } = fromExec(await exec("sh", ["-c", GH, "prs", buildQuery()]));
-        if (prs) this.prs = prs;
+        if (prs) {
+          this.prs = prs;
+          // Partial results would drop entries for PRs that are only missing.
+          const kept = error ? hiddenMap() : prune(hiddenMap(), prs);
+          if (Object.keys(kept).length !== Object.keys(hiddenMap()).length) setShared("prs.hidden", kept);
+        }
         this.error = error ? error.slice(0, 120) : null;
       } catch (e) {
         this.error = `gh failed: ${String(e?.message ?? e)}`.slice(0, 120);
@@ -123,6 +132,17 @@ export default class Prs extends View {
       .child(div().text_size(13).font_family(FONT).font_bold().text_color(t.foreground).child("Review requested"));
   }
 
+  // The right-click menu: hide this PR for a while, or until it closes.
+  hideMenu(p) {
+    const to = (ms) => ({ shared: ["prs.hidden", hide(hiddenMap(), p.url, ms)] });
+    const items = [
+      { label: "Hide for 24 Hours", act: to(DAY) },
+      { label: "Hide for 7 Days", act: to(7 * DAY) },
+      { label: "Remove", sep: true, act: to(Infinity) },
+    ];
+    openOverlay({ mod: "platinum-context", kind: "popup", width: 200, height: items.length * 22 + 6 + 14, frame: "none", props: { items } });
+  }
+
   row(t, p) {
     const short = p.repo.split("/").pop();
     return h_flex().id(`pr-${p.url}`)
@@ -131,6 +151,7 @@ export default class Prs extends View {
       .hover((s) => s.bg(t.selected))
       .tooltip(`${p.repo}#${p.number} ${p.title}`)
       .on_click(() => { exec("open", [p.url]).catch(() => {}); })
+      .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.hideMenu(p); })
       .child(div().w(14).flex_none().flex().items_center().justify_center()
         .when(p.ci !== "none", (el) => el.child(div().size(10).rounded(5).bg(CI_COLOR[p.ci]))))
       .child(div().w(14).flex_none().text_size(13).text_color("#cc2222").child(p.conflict ? "⚠" : ""))
@@ -165,7 +186,10 @@ export default class Prs extends View {
     const t = theme();
     if (props()?.menu) return this.menu(t);
     if (narrow()) return v_flex().size_full().min_h(0).bg(t.chrome).border_t(1).border_color(t.border);
-    const list = this.prs ? sortPrs(visible(this.prs, bucketOf().id, wantsRequested())) : [];
+    const hidden = hiddenMap();
+    const shown = this.prs ? visible(this.prs, bucketOf().id, wantsRequested()) : [];
+    const list = sortPrs(withoutHidden(shown, hidden));
+    const nHidden = countHidden(shown, hidden);
     return v_flex().size_full().min_h(0).bg(t.chrome).border_t(1).border_color(t.border).text_size(14)
       .child(div().flex_none().h(32).child(raised(h_flex()
         .relative().overflow_hidden().size_full().items_center()
@@ -178,6 +202,11 @@ export default class Prs extends View {
           .id("pr-refresh").mr(6).on_click((_e, cx) => this.refresh(cx)).tooltip("Refresh")))))
       .child(h_flex().flex_none().h(30).px(8).gap(10).items_center().child(this.popupButton(t)).child(this.checkbox(t)))
       .when(Boolean(this.error), (el) => el.child(div().flex_none().px(8).py(2).text_size(13).text_color("#cc2222").child(this.error)))
+      .when(nHidden > 0, (el) => el.child(h_flex().id("pr-unhide").flex_none().px(8).py(2).gap(4).cursor_pointer()
+        .text_size(13).font_family(FONT).text_color(t.dim)
+        .on_click(() => setShared("prs.hidden", {}))
+        .tooltip("Show every hidden pull request")
+        .child(`${nHidden} hidden ·`).child(div().text_color(t.foreground).font_bold().child("Show all"))))
       .child(div().flex_1().min_h(0).child(v_flex().id("pr-list").size_full().min_h(0).bg(t.chrome).overflow_y_scrollbar().mode("always")
         .when(!this.prs && !this.error, (el) => el.child(div().px(12).py(6).text_size(13).text_color(t.dim).child("Loading…")))
         .when(Boolean(this.prs) && list.length === 0, (el) => el.child(div().px(12).py(6).text_size(13).text_color(t.dim).child("No pull requests")))

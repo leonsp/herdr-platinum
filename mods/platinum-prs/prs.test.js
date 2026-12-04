@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildQuery, parse, visible, sortPrs, fromExec, BUCKETS } from "./prs.js";
+import {
+  buildQuery, parse, visible, sortPrs, fromExec, BUCKETS,
+  hide, withoutHidden, countHidden, prune, HOUR,
+} from "./prs.js";
 
 // A PullRequest node as GraphQL returns it.
 const node = (over = {}) => ({
@@ -153,4 +156,63 @@ test("fromExec returns prs and no error on success", () => {
 test("buildQuery leaves out archived repos in every search", () => {
   const q = buildQuery();
   assert.equal(q.split("archived:false").length - 1, 3);
+});
+
+const commitAt = (committedDate) => [{ commit: { committedDate, statusCheckRollup: { state: "SUCCESS" } } }];
+const dated = (state, submittedAt, login = "a") => ({ ...review(state, login), submittedAt });
+
+test("buildQuery asks for review times and the commit date", () => {
+  const q = buildQuery();
+  assert.ok(q.includes("submittedAt"));
+  assert.ok(q.includes("committedDate"));
+});
+
+test("parse counts only approvals newer than the last commit", () => {
+  const n = node({
+    commits: { nodes: commitAt("2026-02-01T00:00:00Z") },
+    latestOpinionatedReviews: { nodes: [
+      dated("APPROVED", "2026-01-31T00:00:00Z", "old"),
+      dated("APPROVED", "2026-02-01T00:00:00Z", "same"),
+      dated("APPROVED", "2026-02-02T00:00:00Z", "new"),
+    ] },
+  });
+  assert.equal(parse(reply([n]))[0].approvals, 1);
+});
+
+test("parse counts every approval when the commit date is unknown", () => {
+  const n = node({ latestOpinionatedReviews: { nodes: [dated("APPROVED", "2026-01-01T00:00:00Z")] } });
+  assert.equal(parse(reply([n]))[0].approvals, 1);
+});
+
+test("parse drops an approval with no time when the commit date is known", () => {
+  const n = node({ commits: { nodes: commitAt("2026-02-01T00:00:00Z") }, latestOpinionatedReviews: { nodes: [review("APPROVED")] } });
+  assert.equal(parse(reply([n]))[0].approvals, 0);
+});
+
+test("hide stores an expiry and drops expired entries", () => {
+  const now = 1000;
+  const m = hide({ gone: 500, kept: 2000 }, "u", HOUR, now);
+  assert.deepEqual(m, { kept: 2000, u: now + HOUR });
+});
+
+test("hide with Infinity stores a value JSON can hold", () => {
+  const m = hide({}, "u", Infinity, 0);
+  assert.equal(JSON.parse(JSON.stringify(m)).u, m.u);
+  assert.ok(m.u > Date.now() * 1000);
+});
+
+test("withoutHidden filters live entries only", () => {
+  const list = [pr({ url: "a" }), pr({ url: "b" }), pr({ url: "c" })];
+  const hidden = { a: 2000, b: 500 };
+  assert.deepEqual(withoutHidden(list, hidden, 1000).map((p) => p.url), ["b", "c"]);
+});
+
+test("countHidden counts hidden PRs that are in the list", () => {
+  const list = [pr({ url: "a" }), pr({ url: "b" })];
+  assert.equal(countHidden(list, { a: 2000, zzz: 2000, b: 500 }, 1000), 1);
+});
+
+test("prune drops expired entries and PRs no longer open", () => {
+  const list = [pr({ url: "a" }), pr({ url: "b" })];
+  assert.deepEqual(prune({ a: 2000, b: 500, gone: 2000 }, list, 1000), { a: 2000 });
 });

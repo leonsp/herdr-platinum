@@ -16,8 +16,8 @@ const SEARCHES = [
 const FIELDS = `... on PullRequest {
   url title number isDraft mergeable updatedAt
   repository { nameWithOwner }
-  latestOpinionatedReviews(first: 30) { nodes { state author { login __typename } } }
-  commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
+  latestOpinionatedReviews(first: 30) { nodes { state submittedAt author { login __typename } } }
+  commits(last: 1) { nodes { commit { committedDate statusCheckRollup { state } } } }
 }`;
 
 // One document, three searches, so a refresh is one gh call.
@@ -30,9 +30,14 @@ export function buildQuery() {
 const CI = { SUCCESS: "pass", FAILURE: "fail", ERROR: "fail", PENDING: "pending", EXPECTED: "pending" };
 
 // Opinionated reviews leave out COMMENTED, so an approver who later replies
-// to a thread still counts.
-const approvals = (n) => (n.latestOpinionatedReviews?.nodes ?? [])
-  .filter((r) => r?.state === "APPROVED" && r.author && r.author.__typename !== "Bot").length;
+// to a thread still counts. Only approvals submitted after the head commit
+// count; ISO timestamps compare as strings.
+const approvals = (n) => {
+  const head = n.commits?.nodes?.[0]?.commit?.committedDate;
+  return (n.latestOpinionatedReviews?.nodes ?? [])
+    .filter((r) => r?.state === "APPROVED" && r.author && r.author.__typename !== "Bot"
+      && (!head || (r.submittedAt ?? "") > head)).length;
+};
 
 const ciOf = (n) => CI[n.commits?.nodes?.[0]?.commit?.statusCheckRollup?.state] ?? "none";
 
@@ -94,4 +99,31 @@ const needsAction = (p) => p.conflict || p.ci === "fail";
 export function sortPrs(prs) {
   return [...prs].sort((a, b) => Number(needsAction(b)) - Number(needsAction(a))
     || (a.updatedAt < b.updatedAt ? -1 : a.updatedAt > b.updatedAt ? 1 : 0));
+}
+
+export const HOUR = 3600000;
+export const DAY = 24 * HOUR;
+// Remove: hidden until the PR closes. JSON can't hold Infinity.
+const FOREVER = Number.MAX_SAFE_INTEGER;
+
+const live = (hidden, url, now) => (hidden?.[url] ?? 0) > now;
+
+// Returns a new { url: expiryMs } map with `url` added and expired entries
+// dropped. A ms of Infinity hides until the PR closes.
+export function hide(hidden, url, ms, now = Date.now()) {
+  const out = Object.fromEntries(Object.entries(hidden ?? {}).filter(([, t]) => t > now));
+  out[url] = ms === Infinity ? FOREVER : now + ms;
+  return out;
+}
+
+export const withoutHidden = (prs, hidden, now = Date.now()) =>
+  prs.filter((p) => !live(hidden, p.url, now));
+
+export const countHidden = (prs, hidden, now = Date.now()) =>
+  prs.filter((p) => live(hidden, p.url, now)).length;
+
+// Drops expired entries and entries for PRs that are no longer open.
+export function prune(hidden, prs, now = Date.now()) {
+  const open = new Set(prs.map((p) => p.url));
+  return Object.fromEntries(Object.entries(hidden ?? {}).filter(([u, t]) => t > now && open.has(u)));
 }
