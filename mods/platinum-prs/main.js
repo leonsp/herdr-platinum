@@ -10,6 +10,10 @@ import {
   buildQuery, fromExec, visible, sortPrs, BUCKETS,
   hide, withoutHidden, countHidden, prune, DAY,
 } from "./prs.js";
+import {
+  FILES_CMD, repoAndNumber, fromExec as filesFromExec, summarize, fresh,
+  store, prune as pruneAnalysis, summaryLine,
+} from "./analyze.js";
 
 const REFRESH_MS = 60000;
 // A GUI app's PATH lacks Homebrew, where gh usually lives.
@@ -132,15 +136,24 @@ export default class Prs extends View {
       .child(div().text_size(13).font_family(FONT).font_bold().text_color(t.foreground).child("Review requested"));
   }
 
-  // The right-click menu: hide this PR for a while, or until it closes.
-  hideMenu(p) {
+  // The right-click menu: analyze this PR, or hide it for a while, or until
+  // it closes.
+  rowMenu(p) {
     const to = (ms) => ({ shared: ["prs.hidden", hide(hiddenMap(), p.url, ms)] });
+    const target = repoAndNumber(p.url);
     const items = [
-      { label: "Hide for 24 Hours", act: to(DAY) },
+      ...(target ? [{
+        label: "Analyze...",
+        act: { open: { mod: "platinum-prs", kind: "analyze", width: 460, height: 340, frame: "none",
+          props: { analyze: { url: p.url, ...target, title: p.title } } } },
+      }] : []),
+      { label: "Hide for 24 Hours", sep: Boolean(target), act: to(DAY) },
       { label: "Hide for 7 Days", act: to(7 * DAY) },
       { label: "Remove", sep: true, act: to(Infinity) },
     ];
-    openOverlay({ mod: "platinum-context", kind: "popup", width: 200, height: items.length * 22 + 6 + 14, frame: "none", props: { items } });
+    // Each separator row is 6px high.
+    const seps = items.filter((it) => it.sep).length;
+    openOverlay({ mod: "platinum-context", kind: "popup", width: 200, height: items.length * 22 + seps * 6 + 14, frame: "none", props: { items } });
   }
 
   row(t, p) {
@@ -151,7 +164,7 @@ export default class Prs extends View {
       .hover((s) => s.bg(t.selected))
       .tooltip(`${p.repo}#${p.number} ${p.title}`)
       .on_click(() => { exec("open", [p.url]).catch(() => {}); })
-      .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.hideMenu(p); })
+      .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.rowMenu(p); })
       .child(div().w(14).flex_none().flex().items_center().justify_center()
         .when(p.ci !== "none", (el) => el.child(div().size(10).rounded(5).bg(CI_COLOR[p.ci]))))
       .child(div().w(14).flex_none().text_size(13).text_color("#cc2222").child(p.conflict ? "⚠" : ""))

@@ -8,6 +8,7 @@
 //   { copy: text }                    the text to the clipboard
 //   { shared: [key, value] }          a value the panel reads back
 //   { dialog: {...} }                 opens platinum-dialog with these props
+//   { open: {...} }                   openOverlay with these options
 // Arrows move, Return runs, Esc closes.
 import { View, div, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
@@ -39,6 +40,7 @@ export default class PlatinumContext extends View {
     else if (a.copy !== undefined) exec("sh", ["-c", 'printf %s "$1" | pbcopy', "copy", a.copy]).catch(() => {});
     else if (a.shared) setShared(a.shared[0], a.shared[1]);
     else if (a.dialog) openOverlay({ mod: "platinum-dialog", kind: "dialog", frame: "none", width: 443, height: a.dialog.height ?? 193, props: a.dialog });
+    else if (a.open) openOverlay(a.open);
   }
 
   render() {
