@@ -96,8 +96,8 @@ test("summarize: partial flag passes through", () => {
   assert.equal(summarize([f("a.go", 1)]).partial, false);
 });
 
-test("FILES_CMD pages through the pulls files endpoint", () => {
-  assert.match(FILES_CMD, /gh api --paginate "repos\/\$1\/pulls\/\$2\/files"/);
+test("FILES_CMD pages through the pulls files endpoint, 100 a page", () => {
+  assert.match(FILES_CMD, /gh api --paginate "repos\/\$1\/pulls\/\$2\/files\?per_page=100"/);
 });
 
 test("repoAndNumber: reads owner/repo and number", () => {

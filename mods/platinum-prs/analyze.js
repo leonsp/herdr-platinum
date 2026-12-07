@@ -73,7 +73,7 @@ export function classify(path) {
 // app's PATH lacks Homebrew, where gh usually lives. Run as
 // sh -c FILES_CMD files REPO NUMBER.
 export const FILES_CMD = 'PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"; '
-  + 'gh api --paginate "repos/$1/pulls/$2/files" '
+  + 'gh api --paginate "repos/$1/pulls/$2/files?per_page=100" '
   + "--jq '.[] | {path: .filename, additions, deletions}'";
 
 export function repoAndNumber(url) {

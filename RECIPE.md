@@ -185,8 +185,8 @@ Mods:
   Days" or "Remove" (until the PR closes), through `platinum-context`. Expiries
   live in `shared("prs.hidden")` as `{url: ms}`; a clean refresh prunes expired
   and closed entries. A "N hidden · Unhide" line clears them. The same menu
-  starts with "Analyze...", which opens an overlay of this mod (`kind:
-  "analyze"`, via the `{ open }` action of `platinum-context`). `analyze.js`
+  starts with "Analyze...", which opens a dialog overlay of this mod (props
+  `{ analyze }`, via the `{ open }` action of `platinum-context`). `analyze.js`
   is pure: it classifies each changed file by technology (extension) and
   type (code, tests, docs, fixtures, config), leaves lockfiles, generated
   files, snapshots and vendored trees out as "excluded", and sorts rows by

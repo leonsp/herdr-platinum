@@ -159,7 +159,7 @@ export default class Prs extends View {
     const items = [
       ...(target ? [{
         label: "Analyze...",
-        act: { open: { mod: "platinum-prs", kind: "analyze", width: 460, height: 340, frame: "none",
+        act: { open: { mod: "platinum-prs", kind: "dialog", width: 460, height: 340, frame: "none",
           props: { analyze: { url: p.url, ...target, title: p.title } } } },
       }] : []),
       { label: "Hide for 24 Hours", sep: Boolean(target), act: to(DAY) },
@@ -303,10 +303,12 @@ export default class Prs extends View {
       .when(Boolean(s), (el) => el.child(div().text_color("#444444")
         .child(`+${count(s.additions)} −${count(s.deletions)} · ${count(s.changed)} changed · ${count(s.review)} to review`)))
       .when(!s && this.busy, (el) => el.child(div().text_color("#444444").child("Analyzing…")))
-      .child(v_flex().id("an-rows").flex_1().min_h(0).bg("#ffffff").border_1().border_color("#808080").px(8).py(4)
-        .overflow_y_scrollbar().mode("always")
-        .when(Boolean(s) && s.review === 0, (el) => el.child(div().py(4).text_color("#444444").child("Nothing to review")))
-        .children(s ? s.rows.map((r) => this.analyzeRow(t, r)) : []))
+      // The scroll element is sized by a wrapper, as in the pane's PR list.
+      .child(div().flex_1().min_h(0).bg("#ffffff").border_1().border_color("#808080")
+        .child(v_flex().id("an-rows").size_full().min_h(0).px(8).py(4)
+          .overflow_y_scrollbar().mode("always")
+          .when(Boolean(s) && s.review === 0, (el) => el.child(div().py(4).text_color("#444444").child("Nothing to review")))
+          .children(s ? s.rows.map((r) => this.analyzeRow(t, r)) : [])))
       .when(Boolean(s) && s.excluded > 0, (el) => el.child(div().text_color("#444444")
         .child(`Excluded (lockfiles, generated): ${count(s.excluded)} lines`)))
       .when(Boolean(s) && s.partial, (el) => el.child(div().text_color("#444444")
