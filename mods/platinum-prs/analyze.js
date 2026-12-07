@@ -69,6 +69,63 @@ export function classify(path) {
   return { tech, type: known?.[1] ?? "code" };
 }
 
+// One JSON object per line, so paged output parses line by line. A GUI
+// app's PATH lacks Homebrew, where gh usually lives. Run as
+// sh -c FILES_CMD files REPO NUMBER.
+export const FILES_CMD = 'PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"; '
+  + 'gh api --paginate "repos/$1/pulls/$2/files" '
+  + "--jq '.[] | {path: .filename, additions, deletions}'";
+
+export function repoAndNumber(url) {
+  const m = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/.exec(url ?? "");
+  return m ? { repo: m[1], number: Number(m[2]) } : null;
+}
+
+// The files endpoint stops at 3000 files.
+const FILE_CAP = 3000;
+
+// Turns gh's exec result into { files, partial, error }. exec resolves on a
+// non-zero exit, so the exit code is checked first.
+export function fromExec({ code, stdout, stderr }) {
+  if (code !== 0) {
+    const line = String(stderr ?? "").trim().split("\n")[0];
+    return { files: null, partial: false, error: line || `gh exited with ${code}` };
+  }
+  try {
+    const files = String(stdout ?? "").split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l));
+    return { files, partial: files.length >= FILE_CAP, error: null };
+  } catch {
+    return { files: null, partial: false, error: "GitHub sent an unreadable reply" };
+  }
+}
+
+const HOUR = 3600000;
+
+export const fresh = (entry, now = Date.now()) => Boolean(entry) && now - entry.at < HOUR;
+
+const live = (cache, now) => Object.fromEntries(
+  Object.entries(cache ?? {}).filter(([, e]) => fresh(e, now)));
+
+// Returns a new cache with `url` set and stale entries dropped.
+export const store = (cache, url, result, now = Date.now()) =>
+  ({ ...live(cache, now), [url]: { at: now, result } });
+
+// Drops stale entries and entries for PRs that are no longer open.
+export function prune(cache, openUrls, now = Date.now()) {
+  const open = new Set(openUrls);
+  return Object.fromEntries(Object.entries(live(cache, now)).filter(([u]) => open.has(u)));
+}
+
+const num = (n) => n.toLocaleString("en-US");
+const pct = (share) => (share < 0.005 ? "<1%" : `${Math.round(share * 100)}%`);
+
+// One line for Slack: totals, then the rows whose key is in `keys`.
+export function summaryLine(result, keys) {
+  const rows = result.rows.filter((r) => keys.includes(r.key))
+    .map((r) => `${r.tech} ${r.type} ${pct(r.share)}`);
+  return [`+${num(result.additions)} -${num(result.deletions)}`, ...rows].join(" · ");
+}
+
 // files: [{ path, additions, deletions }]. Share is of lines to review,
 // that is all changed lines minus excluded files. Files with no changed
 // lines (binary, mode change, pure rename) are skipped.

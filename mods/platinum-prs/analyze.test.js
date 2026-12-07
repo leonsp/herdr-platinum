@@ -1,6 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { classify, summarize } from "./analyze.js";
+import {
+  classify, summarize, repoAndNumber, fromExec, fresh, store, prune,
+  summaryLine, FILES_CMD,
+} from "./analyze.js";
+
+const MIN = 60000;
 
 const is = (path, tech, type) => assert.deepEqual(classify(path), { tech, type }, path);
 const out = (path) => assert.deepEqual(classify(path), { excluded: true }, path);
@@ -89,4 +94,80 @@ test("summarize: only excluded files has no NaN", () => {
 test("summarize: partial flag passes through", () => {
   assert.equal(summarize([f("a.go", 1)], true).partial, true);
   assert.equal(summarize([f("a.go", 1)]).partial, false);
+});
+
+test("FILES_CMD pages through the pulls files endpoint", () => {
+  assert.match(FILES_CMD, /gh api --paginate "repos\/\$1\/pulls\/\$2\/files"/);
+});
+
+test("repoAndNumber: reads owner/repo and number", () => {
+  assert.deepEqual(repoAndNumber("https://github.com/o/r.x/pull/12"), { repo: "o/r.x", number: 12 });
+  assert.equal(repoAndNumber("https://github.com/o/r/issues/12"), null);
+});
+
+const ndjson = (n) => Array.from({ length: n }, (_, i) =>
+  JSON.stringify({ path: `f${i}.go`, additions: 1, deletions: 0 })).join("\n");
+
+test("fromExec: one JSON object per line", () => {
+  const r = fromExec({ code: 0, stdout: ndjson(2), stderr: "" });
+  assert.equal(r.files.length, 2);
+  assert.deepEqual(r.files[0], { path: "f0.go", additions: 1, deletions: 0 });
+  assert.equal(r.partial, false);
+  assert.equal(r.error, null);
+});
+
+test("fromExec: nonzero exit gives the first stderr line", () => {
+  const r = fromExec({ code: 1, stdout: "", stderr: "boom\nmore" });
+  assert.deepEqual(r, { files: null, partial: false, error: "boom" });
+});
+
+test("fromExec: unparseable output", () => {
+  const r = fromExec({ code: 0, stdout: "<html>", stderr: "" });
+  assert.equal(r.files, null);
+  assert.equal(r.error, "GitHub sent an unreadable reply");
+});
+
+test("fromExec: 3000 files is partial, 2999 is not", () => {
+  assert.equal(fromExec({ code: 0, stdout: ndjson(3000), stderr: "" }).partial, true);
+  assert.equal(fromExec({ code: 0, stdout: ndjson(2999), stderr: "" }).partial, false);
+});
+
+test("fresh: under an hour is fresh", () => {
+  const now = 10 * 60 * MIN;
+  assert.equal(fresh({ at: now - 59 * MIN }, now), true);
+  assert.equal(fresh({ at: now - 61 * MIN }, now), false);
+  assert.equal(fresh(undefined, now), false);
+});
+
+test("store: sets the entry and drops stale siblings", () => {
+  const now = 10 * 60 * MIN;
+  const cache = { old: { at: now - 120 * MIN, result: 1 }, keep: { at: now - 5 * MIN, result: 2 } };
+  const out = store(cache, "u", { n: 3 }, now);
+  assert.deepEqual(Object.keys(out).sort(), ["keep", "u"]);
+  assert.deepEqual(out.u, { at: now, result: { n: 3 } });
+});
+
+test("prune: drops stale entries and PRs no longer open", () => {
+  const now = 10 * 60 * MIN;
+  const cache = {
+    a: { at: now - 5 * MIN, result: 1 },
+    b: { at: now - 5 * MIN, result: 2 },
+    c: { at: now - 120 * MIN, result: 3 },
+  };
+  assert.deepEqual(Object.keys(prune(cache, ["a", "c"], now)), ["a"]);
+});
+
+test("summaryLine: totals and the chosen rows", () => {
+  const s = summarize([f("a.go", 410, 0), f("a_test.go", 280, 0), f("c.md", 310, 124)]);
+  assert.equal(summaryLine(s, ["Go/code", "Go/tests"]), "+1,000 -124 · Go code 36% · Go tests 25%");
+});
+
+test("summaryLine: no rows ticked gives totals only", () => {
+  const s = summarize([f("a.go", 5, 1)]);
+  assert.equal(summaryLine(s, []), "+5 -1");
+});
+
+test("summaryLine: a share under half a percent prints <1%", () => {
+  const s = summarize([f("a.go", 1000), f("b.py", 3)]);
+  assert.equal(summaryLine(s, ["Python/code"]), "+1,003 -0 · Python code <1%");
 });
