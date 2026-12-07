@@ -117,7 +117,7 @@ export function prune(cache, openUrls, now = Date.now()) {
 }
 
 const num = (n) => n.toLocaleString("en-US");
-const pct = (share) => (share < 0.005 ? "<1%" : `${Math.round(share * 100)}%`);
+export const pct = (share) => (share < 0.005 ? "<1%" : `${Math.round(share * 100)}%`);
 
 // One line for Slack: totals, then the rows whose key is in `keys`.
 export function summaryLine(result, keys) {

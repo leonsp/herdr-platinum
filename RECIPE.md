@@ -184,7 +184,18 @@ Mods:
   failures sort first. Right-click a row for "Hide for 24 Hours", "Hide for 7
   Days" or "Remove" (until the PR closes), through `platinum-context`. Expiries
   live in `shared("prs.hidden")` as `{url: ms}`; a clean refresh prunes expired
-  and closed entries. A "N hidden · Unhide" line clears them. Clarus the Dogcow (`clarus.png`, a click shows
+  and closed entries. A "N hidden · Unhide" line clears them. The same menu
+  starts with "Analyze...", which opens an overlay of this mod (`kind:
+  "analyze"`, via the `{ open }` action of `platinum-context`). `analyze.js`
+  is pure: it classifies each changed file by technology (extension) and
+  type (code, tests, docs, fixtures, config), leaves lockfiles, generated
+  files, snapshots and vendored trees out as "excluded", and sorts rows by
+  share of the lines left to review (additions plus deletions). One
+  `gh api --paginate repos/O/R/pulls/N/files` call feeds it. Results live
+  in `shared("prs.analysis")` as `{url: {at, result}}` for one hour; a clean
+  refresh prunes stale and closed entries. The dialog has tick boxes,
+  Recalculate, and Copy, which puts a one-line summary of the ticked rows on
+  the clipboard for Slack. Clarus the Dogcow (`clarus.png`, a click shows
   "Moof!") sits at the bottom of this pane. Art: `dots-emboss.svg`.
 - `platinum-grip`: the status bar. `herdr` functions: `exec`, `focused`,
   `panes`, `run`, `settings`, `spaces`, `theme`. Runs
