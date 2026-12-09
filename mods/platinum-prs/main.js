@@ -8,7 +8,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { exec, theme, shared, setShared, openOverlay, closeOverlay, props, layout } from "herdr";
 import {
   buildQuery, fromExec, visible, sortPrs, BUCKETS,
-  hide, withoutHidden, countHidden, prune, DAY,
+  hide, withoutHidden, countHidden, prune, rowTooltip, DAY,
 } from "./prs.js";
 import {
   FILES_CMD, repoAndNumber, fromExec as filesFromExec, summarize, fresh,
@@ -177,7 +177,7 @@ export default class Prs extends View {
       .h(26).flex_none().pl(8).pr(8).gap(6).items_center().cursor_pointer()
       .text_size(13).font_family(FONT).font_bold().text_color(t.foreground)
       .hover((s) => s.bg(t.selected))
-      .tooltip(`${p.repo}#${p.number} ${p.title}`)
+      .tooltip(rowTooltip(p))
       .on_click(() => { exec("open", [p.url]).catch(() => {}); })
       .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.rowMenu(p); })
       .child(div().w(14).flex_none().flex().items_center().justify_center()

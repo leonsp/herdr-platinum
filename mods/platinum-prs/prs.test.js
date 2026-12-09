@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   buildQuery, parse, visible, sortPrs, fromExec, BUCKETS,
-  hide, withoutHidden, countHidden, prune, HOUR,
+  hide, withoutHidden, countHidden, prune, rowTooltip, HOUR,
 } from "./prs.js";
 
 // A PullRequest node as GraphQL returns it.
@@ -215,4 +215,30 @@ test("countHidden counts hidden PRs that are in the list", () => {
 test("prune drops expired entries and PRs no longer open", () => {
   const list = [pr({ url: "a" }), pr({ url: "b" })];
   assert.deepEqual(prune({ a: 2000, b: 500, gone: 2000 }, list, 1000), { a: 2000 });
+});
+
+test("parse lists the logins of current approvers, in review order", () => {
+  const n = withReviews(review("APPROVED", "b"), review("CHANGES_REQUESTED", "x"), review("APPROVED", "a"), review("APPROVED", "bot", "Bot"));
+  assert.deepEqual(parse(reply([n]))[0].approvers, ["b", "a"]);
+});
+
+test("parse leaves stale approvers out of the list", () => {
+  const n = node({
+    commits: { nodes: commitAt("2026-02-01T00:00:00Z") },
+    latestOpinionatedReviews: { nodes: [
+      dated("APPROVED", "2026-01-31T00:00:00Z", "old"),
+      dated("APPROVED", "2026-02-02T00:00:00Z", "new"),
+    ] },
+  });
+  assert.deepEqual(parse(reply([n]))[0].approvers, ["new"]);
+});
+
+test("rowTooltip shows the PR, then one approver per line", () => {
+  const p = pr({ repo: "o/r", number: 7, title: "Fix", approvers: ["a", "b"] });
+  assert.equal(rowTooltip(p), "o/r#7 Fix\nApproved by:\na\nb");
+});
+
+test("rowTooltip is one line when nobody approved", () => {
+  assert.equal(rowTooltip(pr({ repo: "o/r", number: 7, title: "Fix", approvers: [] })), "o/r#7 Fix");
+  assert.equal(rowTooltip(pr({ repo: "o/r", number: 7, title: "Fix" })), "o/r#7 Fix");
 });

@@ -29,14 +29,15 @@ export function buildQuery() {
 
 const CI = { SUCCESS: "pass", FAILURE: "fail", ERROR: "fail", PENDING: "pending", EXPECTED: "pending" };
 
-// Opinionated reviews leave out COMMENTED, so an approver who later replies
-// to a thread still counts. Only approvals submitted after the head commit
-// count; ISO timestamps compare as strings.
-const approvals = (n) => {
+// Logins of the current approvers. Opinionated reviews leave out COMMENTED,
+// so an approver who later replies to a thread still counts. Only approvals
+// submitted after the head commit count; ISO timestamps compare as strings.
+const approvers = (n) => {
   const head = n.commits?.nodes?.[0]?.commit?.committedDate;
   return (n.latestOpinionatedReviews?.nodes ?? [])
-    .filter((r) => r?.state === "APPROVED" && r.author && r.author.__typename !== "Bot"
-      && (!head || (r.submittedAt ?? "") > head)).length;
+    .filter((r) => r?.state === "APPROVED" && r.author?.login && r.author.__typename !== "Bot"
+      && (!head || (r.submittedAt ?? "") > head))
+    .map((r) => r.author.login);
 };
 
 const ciOf = (n) => CI[n.commits?.nodes?.[0]?.commit?.statusCheckRollup?.state] ?? "none";
@@ -53,6 +54,7 @@ export function parse(reply) {
         seen.mine ||= mine;
         continue;
       }
+      const list = approvers(n);
       out.set(n.url, {
         url: n.url,
         repo: n.repository?.nameWithOwner ?? "",
@@ -61,7 +63,8 @@ export function parse(reply) {
         draft: Boolean(n.isDraft),
         conflict: n.mergeable === "CONFLICTING",
         ci: ciOf(n),
-        approvals: approvals(n),
+        approvers: list,
+        approvals: list.length,
         mine,
         updatedAt: n.updatedAt ?? "",
       });
@@ -85,6 +88,10 @@ export function fromExec({ code, stdout, stderr }) {
   if (!body?.data) return { prs: null, error: message ?? "GitHub sent no data" };
   return { prs: parse(body), error: message ? `Some results are missing: ${message}` : null };
 }
+
+// The row tooltip: the PR, then one current approver per line.
+export const rowTooltip = (p) => [`${p.repo}#${p.number} ${p.title}`,
+  ...(p.approvers?.length ? ["Approved by:", ...p.approvers] : [])].join("\n");
 
 const MIN = { zero: [0, 0], one: [1, Infinity], two: [2, Infinity] };
 
