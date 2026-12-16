@@ -260,8 +260,8 @@ export default class PlatinumFiles extends View {
         const file = `${this.root}/${path}`;
         run("tab.new", { name: entry.name, mod: "cria-file-preview", props: { file, on: this.on } });
       })
-      // Solid disclosure triangles, as in the Finder.
-      .child(entry.dir ? div().w(16).flex_none().text_size(14).text_color(t.foreground).child(open ? "▼" : "▶") : div().w(16).flex_none())
+      // Mac OS 9 twisties.
+      .child(entry.dir ? image(`mods/platinum-files/twisty-${open ? "open" : "closed"}.svg`).w(16).h(16).flex_none() : div().w(16).flex_none())
       .child(this.icon(entry, open))
       .child(div().flex_1().min_w(0).truncate().child(entry.name))
       .when(Boolean(mark), el => el.child(div().text_size(14).text_color(mark === "A" ? t.ansi2 : mark === "D" || mark === "U" ? t.ansi1 : t.blocked).child(mark)));

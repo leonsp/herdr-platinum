@@ -436,8 +436,8 @@ export default class Agents extends View {
           open ? this.folded.add(g.id) : this.folded.delete(g.id);
           cx.notify();
         })
-        // Solid disclosure triangle, as in the Files pane.
-        .child(div().w(16).flex_none().text_color(t.foreground).child(open ? "▼" : "▶"))
+        // Mac OS 9 twisty, shared with the Files pane.
+        .child(image(`mods/platinum-files/twisty-${open ? "open" : "closed"}.svg`).w(16).h(16).flex_none())
         .child(div().truncate().text_color(t[g.status] ?? t.dim).child(g.label))
         .when(byPriority || !open, (el) => el.child(div().text_color(t.dim).child(String(g.members.length))))
         .child(div().flex_1())
