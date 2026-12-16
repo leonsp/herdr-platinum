@@ -354,7 +354,7 @@ export default class PlatinumFiles extends View {
       // The Finder's info strip under the title bar: folder name and "17 items".
       .child(h_flex().h(26).flex_none().px(10).items_center().justify_center().bg(t.surface).border_b(1).border_color(t.border).text_size(14).text_color(t.muted)
         .child(this.file ? div().min_w(0).truncate().child(this.file) : this.modePicker(t, count)))
-      .when(!this.file, el => el.child(v_flex().id("files-tree").flex_1().min_h(0).overflow_y_scrollbar().p(0).children(branchMode ? this.branchList(t) : this.rows("", 0, [], t))
+      .when(!this.file, el => el.child(v_flex().id("files-tree").flex_1().min_h(0).bg(t.chrome).overflow_y_scrollbar().p(0).children(branchMode ? this.branchList(t) : this.rows("", 0, [], t))
         .when(Boolean(this.error) || empty, el => el.child(div().p(8).text_size(14).text_color(t.dim).child(this.error || (this.loading || !this.branchLoaded && branchMode ? "Loading files…" : this.root ? (branchMode ? "No changed files" : "No files") : "No folder"))))
         .when(this.limited && !branchMode, el => el.child(div().p(8).text_size(14).text_color(t.dim).child("File list limited to 500 entries per folder and 5,000 total")))))
       .when(Boolean(this.file), el => el.child(this.code ? Editor.new(this.code).flex_1().min_h(0) : div().p(12).text_color(t.dim).child(this.fileError || "Loading file…")))
