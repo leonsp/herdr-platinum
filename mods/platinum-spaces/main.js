@@ -42,6 +42,8 @@ const RAIL_CELL = 32;
 // A space's name and its git tail never shrink below this, so a short one ("api")
 // stays readable instead of turning into an ellipsis next to a long branch.
 const SIDE_MIN = 48;
+// A light outline around each row, as in the Finder's list view.
+const OUTLINE = "#eeeeee";
 const railCell = (el) => h_flex().flex_none().justify_center().child(el);
 const where = (s, ps) => JSON.stringify([s.machine ?? null, place(s, ps)]);
 const base = (path) => path.replace(/\/+$/, "").split("/").pop();
@@ -484,6 +486,7 @@ export default class Spaces extends View {
       .rounded(0)
       // Like the Mac OS 9 Application menu: a checkmark marks the active
       // space, and only the pointer highlights a row.
+      .border_1().border_color(OUTLINE)
       .hover((s) => s.bg(t.selected))
       .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
       .when(this.pressed !== null && this.over === w.id && this.pressed !== w.id, (el) => el.child(

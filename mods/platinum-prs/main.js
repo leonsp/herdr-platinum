@@ -20,6 +20,8 @@ const REFRESH_MS = 60000;
 const GH = 'PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"; gh api graphql -f query="$1"';
 const CI_COLOR = { pass: "#339933", fail: "#cc2222", pending: "#cc9900" };
 const FONT = "Lucida Grande";
+// A light outline around each row, as in the Finder's list view.
+const OUTLINE = "#eeeeee";
 // The popup button is narrow, since the checkbox shares its line.
 const SHORT = { zero: "0", one: "≥ 1", two: "≥ 2" };
 
@@ -176,6 +178,7 @@ export default class Prs extends View {
     return h_flex().id(`pr-${p.url}`)
       .h(26).flex_none().pl(8).pr(8).gap(6).items_center().cursor_pointer()
       .text_size(13).font_family(FONT).font_bold().text_color(t.foreground)
+      .border_1().border_color(OUTLINE)
       .hover((s) => s.bg(t.selected))
       .tooltip(rowTooltip(p))
       .on_click(() => { exec("open", [p.url]).catch(() => {}); })

@@ -62,6 +62,8 @@ function title(tab, l) {
   return (tab.name === prog || !tab.named) && telling ? live : tab.name;
 }
 const RANK = { blocked: 4, done: 3, working: 2, idle: 1 };
+// A light outline around each row, as in the Finder's list view.
+const OUTLINE = "#eeeeee";
 // A sub-agent without a pane isn't in agents(): its raw word, error counting as
 // blocked. It's never done: it reports to its parent, and the parent's done is the news.
 const kidStatus = (k, listed) => {
@@ -225,6 +227,7 @@ export default class Agents extends View {
       .text_size(13)
       .font_family("Lucida Grande")
       .font_bold()
+      .border_1().border_color(OUTLINE)
       .when(on, (el) => el.bg(t.raised))
       .hover((s) => s.bg(t.selected))
       .on_click(() => (this.listed.has(k.address) ? run("pane.focus", { terminal: k.address }) : this.peek(k.address)))
@@ -381,6 +384,7 @@ export default class Agents extends View {
         .font_family("Lucida Grande")
         .font_bold()
         .cursor_pointer()
+        .border_1().border_color(OUTLINE)
         .hover((s) => s.bg(t.selected))
         .on_hover((on, cx) => {
           if (on) this.hovered = a.address;
