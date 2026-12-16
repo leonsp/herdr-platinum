@@ -2,15 +2,29 @@
 // (https://github.com/herdrdev/herdr), licensed under the Apache License 2.0.
 // See NOTICE. Changes: Mac OS 9 Platinum look (grey face, black outline,
 // drop shadow, bold Lucida Grande, blue highlight, shortcut glyphs), no icons,
-// and worktree items open the Platinum worktree dialog. Items and behaviour
-// are unchanged. Opened as a popup with
+// and worktree items open the Platinum worktree dialog. The pane menu adds
+// Equalize panes (see equalize.js). Other items and behaviour are unchanged.
+// Opened as a popup with
 // props { tab: "pane" | "tab" | "space" | "global", target }.
 // ↑/↓ move, Enter runs, Esc closes. An item is [label, command, args];
 // a command "worktree" opens the worktree dialog instead.
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { run, props, closeOverlay, openOverlay, theme, keys, terminals, spaces, panes, exec } from "herdr";
+import { run, props, closeOverlay, openOverlay, theme, keys, terminals, spaces, panes, exec, notify } from "herdr";
+import { equalizePlan } from "./equalize.js";
+import { readLayoutDocument } from "./document.js";
+
+// The clicked pane's tab, if it is in the active space and active tab:
+// its space, id and pane ids.
+function activeTab(pane, all) {
+  const clicked = all.find((p) => p.pane === pane);
+  const space = spaces().find((s) => s.active && s.tabs.some((t) => t.active && t.id === clicked?.tab));
+  if (!space) return null;
+  return { space, tab: clicked.tab, ids: all.filter((p) => p.tab === clicked.tab).map((p) => p.pane) };
+}
+
+const same = (a, b) => a?.tab === b.tab && a.ids.length === b.ids.length && a.ids.every((id, i) => id === b.ids[i]);
 
 const DARK = "#808080";
 const LIGHT = "#ffffff";
@@ -52,6 +66,7 @@ function items(p, git) {
               ["Split right", "pane.split", { direction: "right", pane: tg.pane }],
               ["Split down", "pane.split", { direction: "down", pane: tg.pane }],
               ["Zoom", "pane.zoom", { pane: tg.pane }],
+              ...(activeTab(tg.pane, panes())?.ids.length > 1 ? [["Equalize panes", "equalize", { pane: tg.pane }]] : []),
             ]
           : []),
         ...(term
@@ -119,6 +134,7 @@ export default class Menu extends View {
     // Nothing is highlighted until the pointer or an arrow key picks a row.
     this.at = -1;
     this.git = null;
+    this.busy = false;
     this.handle = cx.focus_handle();
     this.handle.focus();
     const p = props();
@@ -131,9 +147,32 @@ export default class Menu extends View {
       });
   }
 
+  // Give every pane in the tab an equal share, then close the menu. The layout
+  // is read from the Core, so check the tab didn't change meanwhile.
+  equalize(pane, cx) {
+    const picked = activeTab(pane, panes());
+    if (!picked || picked.ids.length < 2 || this.busy) return;
+    this.busy = true;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        const doc = await readLayoutDocument(picked.space.machine);
+        const all = panes();
+        const now = activeTab(pane, all);
+        if (!same(now, picked)) throw new Error("Tab changed");
+        for (const resize of equalizePlan(doc, now.space, now.tab, now.ids)) run("layout.resize", resize);
+        if (all.some((p) => p.pane === pane && p.zoomed)) run("pane.zoom", { pane });
+      } catch {
+        notify({ title: "Couldn't equalize panes", body: "The tab's layout was unavailable or changed. Try again.", level: "error" });
+      }
+      closeOverlay(props()?.overlay);
+    });
+  }
+
   choose(i, cx) {
     const it = items(props(), this.git)[i];
     if (!it) return;
+    if (it[1] === "equalize") return this.equalize(it[2].pane, cx);
     closeOverlay(props()?.overlay);
     // Platinum worktree dialog: 3px of drop shadow on top of the dialog's size.
     if (it[1] === "worktree") openOverlay({ mod: "platinum-worktree", kind: "dialog", frame: "none", ...(it[2].action === "open" ? { width: 483, height: 403 } : { width: 483, height: it[2].action === "remove" ? 243 : 223 }), props: it[2] });

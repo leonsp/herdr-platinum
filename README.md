@@ -20,7 +20,8 @@ mods/platinum-agents/    Agents list, 14px text, square rows
 mods/platinum-prs/       Pull Requests list: your open PRs by approval
                          count, with CI, conflict and draft marks. Uses gh
                          only. Clarus the Dogcow lives here
-mods/platinum-menu/      right-click menus (space, tab, terminal)
+mods/platinum-menu/      right-click menus (space, tab, terminal); the
+                         terminal menu can equalize pane sizes
 mods/platinum-new-menu/  the + menu: terminal, agents, spaces, worktrees
 mods/platinum-worktree/  New, Open and Remove worktree dialogs
 mods/platinum-open/      open a file by path

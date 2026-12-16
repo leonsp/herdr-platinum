@@ -19,3 +19,8 @@ Apache License, Version 2.0:
 
 Each file carries a notice at the top that it was changed, and describes
 the changes. Copyright in the original code remains with the Herdr authors.
+
+The Equalize panes action in `mods/platinum-menu/` (equalize.js,
+document.js) is adapted from the `pane-menu` package of
+https://github.com/stefanoginella/herdr-powertools, also licensed under
+the Apache License, Version 2.0.
