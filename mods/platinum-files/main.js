@@ -252,7 +252,7 @@ export default class PlatinumFiles extends View {
     const gone = mark === "D";
     return h_flex().id(`file-${path}`).h(30).flex_none().pl(8 + depth * 22).pr(8).gap(7).items_center().rounded(0).cursor_pointer()
       // A light outline around each row, as in the Finder's list view.
-      .bg(t.background).border_1().border_color("#e4e4e4").hover(s => s.bg(t.selected))
+      .bg(t.chrome).border_1().border_color("#eeeeee").hover(s => s.bg(t.selected))
       .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.menu(entry, path, cx, gone); })
       .on_click((_e, cx) => {
         if (entry.dir) return toggle(cx);
