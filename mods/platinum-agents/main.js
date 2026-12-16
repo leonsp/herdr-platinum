@@ -62,8 +62,6 @@ function title(tab, l) {
   return (tab.name === prog || !tab.named) && telling ? live : tab.name;
 }
 const RANK = { blocked: 4, done: 3, working: 2, idle: 1 };
-// Zebra stripes, as in the Finder's list view: every other row is lighter.
-const STRIPE = "#e9e9e9";
 // A sub-agent without a pane isn't in agents(): its raw word, error counting as
 // blocked. It's never done: it reports to its parent, and the parent's done is the news.
 const kidStatus = (k, listed) => {
@@ -209,7 +207,7 @@ export default class Agents extends View {
     });
   }
 
-  subRow(t, s, shown, compact, n = 0) {
+  subRow(t, s, shown, compact) {
     const k = s.t;
     const st = kidStatus(k, this.listed);
     const pic = icon(k.program, 14, t.foreground);
@@ -227,7 +225,6 @@ export default class Agents extends View {
       .text_size(13)
       .font_family("Lucida Grande")
       .font_bold()
-      .bg(n % 2 ? STRIPE : t.chrome)
       .when(on, (el) => el.bg(t.raised))
       .hover((s) => s.bg(t.selected))
       .on_click(() => (this.listed.has(k.address) ? run("pane.focus", { terminal: k.address }) : this.peek(k.address)))
@@ -277,13 +274,11 @@ export default class Agents extends View {
     list = [...pinned, ...rest];
     setAgentOrder(list.map((a) => a.address));
 
-    // Stripes count the rows drawn, sub-agents included, not headers.
-    let stripe = 0;
     const withKids = (a, i) => {
       const subs = collapsed ? [] : this.tree(all, a.address);
       const r = row(a, i, subs);
       if (this.folded.has(a.address)) return [r];
-      return [r, ...subs.map((s) => this.subRow(t, s, shown, byPriority, stripe++))];
+      return [r, ...subs.map((s) => this.subRow(t, s, shown, byPriority))];
     };
 
     // The fold chevron; folded, the count too, colored by the most urgent one.
@@ -372,7 +367,6 @@ export default class Agents extends View {
       // Under a space header the space goes without saying; an automatic tab number says nothing.
       // Without a space header above (priority, pinned) the row names its space.
       const full = byPriority || isPinned;
-      const n = stripe++;
       const name = full ? a.space_name || label(a) : more ?? (/^\d+$/.test(label(a)) ? a.program?.name || label(a) : label(a));
       return h_flex()
         .id(`ag-${a.address}`)
@@ -387,7 +381,6 @@ export default class Agents extends View {
         .font_family("Lucida Grande")
         .font_bold()
         .cursor_pointer()
-        .bg(n % 2 ? STRIPE : t.chrome)
         .hover((s) => s.bg(t.selected))
         .on_hover((on, cx) => {
           if (on) this.hovered = a.address;

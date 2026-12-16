@@ -20,8 +20,6 @@ const REFRESH_MS = 60000;
 const GH = 'PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"; gh api graphql -f query="$1"';
 const CI_COLOR = { pass: "#339933", fail: "#cc2222", pending: "#cc9900" };
 const FONT = "Lucida Grande";
-// Zebra stripes, as in the Finder's list view: every other row is lighter.
-const STRIPE = "#e9e9e9";
 // The popup button is narrow, since the checkbox shares its line.
 const SHORT = { zero: "0", one: "≥ 1", two: "≥ 2" };
 
@@ -173,12 +171,11 @@ export default class Prs extends View {
     openOverlay({ mod: "platinum-context", kind: "popup", width: 200, height: items.length * 22 + seps * 6 + 14, frame: "none", props: { items } });
   }
 
-  row(t, p, n = 0) {
+  row(t, p) {
     const short = p.repo.split("/").pop();
     return h_flex().id(`pr-${p.url}`)
       .h(26).flex_none().pl(8).pr(8).gap(6).items_center().cursor_pointer()
       .text_size(13).font_family(FONT).font_bold().text_color(t.foreground)
-      .bg(n % 2 ? STRIPE : t.chrome)
       .hover((s) => s.bg(t.selected))
       .tooltip(rowTooltip(p))
       .on_click(() => { exec("open", [p.url]).catch(() => {}); })
@@ -358,7 +355,7 @@ export default class Prs extends View {
       .child(div().flex_1().min_h(0).child(v_flex().id("pr-list").size_full().min_h(0).bg(t.chrome).overflow_y_scrollbar().mode("always")
         .when(!this.prs && !this.error, (el) => el.child(div().px(12).py(6).text_size(13).text_color(t.dim).child("Loading…")))
         .when(Boolean(this.prs) && list.length === 0, (el) => el.child(div().px(12).py(6).text_size(13).text_color(t.dim).child("No pull requests")))
-        .children(list.map((p, i) => this.row(t, p, i)))))
+        .children(list.map((p) => this.row(t, p)))))
       .child(this.clarus(t));
   }
 }
