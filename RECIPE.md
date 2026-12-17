@@ -175,11 +175,11 @@ Mods:
   (`{id, name, space, spaceName, at, terminals: [{id, born, program, cwd}]}`),
   then closes the tab once no terminal pane is left. A tab of idle shells
   closes at once. `platinum-tabs` draws a Trash button (can, count) in the tab
-  bar after Changes; it opens the tabs mod as a centred dialog (`props: {trash: true}`; as a
-  popup at the right edge it never showed)
-  listing the entries with Put Away (`terminal.keep`, first into a new tab of the old
-  space, the rest `right`) and Empty Trash (two clicks, `terminal.kill`).
-  Empty kills only terminals still named in the list, with the same start time
+  bar after Changes; it opens the tabs mod as a centred dialog
+  (`props: {trash: true}`; as a popup at the right edge it never showed)
+  listing the entries with Restore (`terminal.keep`, first into a new tab of
+  the old space, the rest `right`), Delete (two clicks, ends that entry) and
+  Empty Trash (two clicks, ends all, `terminal.kill`). Both kill only terminals still named in the list, with the same start time
   (`born`) and no pane. Entries leave the list on their own once their
   terminals end or get a pane, but not in their first 10s. `trash.js` holds
   the rules, with tests.

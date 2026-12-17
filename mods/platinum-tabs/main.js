@@ -86,7 +86,7 @@ function label(tab, lead) {
 export default class PlatinumTabs extends View {
   init(_props, cx) {
     // The Trash window is this mod drawn as a popup: no tab bar.
-    if (props()?.trash) { this.confirm = false; this.putting = null; return; }
+    if (props()?.trash) { this.confirm = false; this.putting = null; this.deleting = null; return; }
     this.pressed = null;
     this.scroll = ScrollHandle.new();
     try { this.panels = JSON.parse(localStorage.getItem("panels") ?? "{}"); } catch { this.panels = {}; }
@@ -195,7 +195,17 @@ export default class PlatinumTabs extends View {
     localStorage.setItem("panels", JSON.stringify(this.panels));
   }
 
-  // Put Away: the tab's terminals get panes again, in a tab of the space they
+  // Delete ends the programs of one entry and takes it off the list. Only the
+  // terminals still held (heldIds); one still being parked stays listed.
+  deleteEntry(entry) {
+    const { list, terms, paned } = trashList();
+    const ids = new Set(heldIds(entry, terms, paned));
+    for (const id of ids) run("terminal.kill", { terminal: id });
+    const left = entry.terminals.filter((t) => !ids.has(t.id));
+    setShared(TRASH, list.flatMap((e) => (e.id !== entry.id ? [e] : left.length ? [{ ...e, terminals: left }] : [])));
+  }
+
+  // Restore: the tab's terminals get panes again, in a tab of the space they
   // came from. The first goes to a new tab, the rest beside it. The entry
   // leaves the list by itself once its terminals have panes (trashList).
   putAway(entry, cx) {
@@ -240,7 +250,12 @@ export default class PlatinumTabs extends View {
         .child(div().truncate().text_size(14).font_family(FONT).font_bold().text_color("#000000").child(e.name))
         .child(div().truncate().text_size(14).font_family(FONT).text_color("#444444")
           .child(`${trashLabel(e)} · ${e.spaceName ?? ""} · ${ago(now - e.at)}${e.terminals.length > 1 ? ` · ${e.terminals.length} terminals` : ""}`)))
-      .child(button(`away-${e.id}`, this.putting === e.id ? "Putting away…" : "Put Away", (_e, cx) => this.putAway(e, cx), !this.putting));
+      .child(button(`away-${e.id}`, this.putting === e.id ? "Restoring…" : "Restore", (_e, cx) => this.putAway(e, cx), !this.putting))
+      // Delete ends the programs, so it takes a second click.
+      .child(button(`del-${e.id}`, this.deleting === e.id ? "End it?" : "Delete", (_e, cx) => {
+        if (this.deleting === e.id) { this.deleting = null; this.deleteEntry(e); } else this.deleting = e.id;
+        cx.notify();
+      }, !this.putting, this.deleting === e.id));
     const ending = list.reduce((n, e) => n + e.terminals.length, 0);
     const body = list.length
       ? v_flex().id("trash-list").flex_1().min_h(0).overflow_y_scroll().children(list.map(row))
@@ -358,7 +373,7 @@ export default class PlatinumTabs extends View {
       .child(bevel(t, "tab-trash", false, [svg("mods/platinum-tabs/trash.svg").size(16), trashCount ? `Trash ${trashCount}` : "Trash"], () => {
         const rows = Math.min(Math.max(trashCount, 1), 6);
         // A dialog: a popup this wide at the window's right edge never showed.
-        openOverlay({ mod: "platinum-tabs", kind: "dialog", width: 363, height: 87 + rows * 46, frame: "none", props: { trash: true } });
+        openOverlay({ mod: "platinum-tabs", kind: "dialog", width: 443, height: 87 + rows * 46, frame: "none", props: { trash: true } });
       }, false, trashCount ? `${trashCount} closed ${trashCount === 1 ? "tab" : "tabs"} still running` : "Trash is empty"))
       .when(w?.buttons, el => el.child(button("minimize", w.platform === "windows" ? svg("mods/tabs/win-min.svg").size(16) : "−", () => run("window.minimize")))
         .child(button("maximize", w.platform === "windows" ? svg(`mods/tabs/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", () => run("window.maximize")))
