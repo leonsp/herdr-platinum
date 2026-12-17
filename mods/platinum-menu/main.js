@@ -198,9 +198,9 @@ export default class Menu extends View {
       const s = spaces().find((x) => x.id === it[2].id);
       openOverlay({ mod: "platinum-dialog", kind: "dialog", frame: "none", width: 443, height: 193, props: {
         title: `Close the space "${s?.name ?? ""}"?`,
-        message: "Its tabs and terminals will be closed. Programs running in them will stop.",
+        message: "Its tabs will be closed. Programs still running in them go to the Trash.",
         ok: "Close", kind: "confirm", danger: true,
-        run: { name: "space.close", args: { id: it[2].id, confirmed: true } },
+        share: { key: "platinum.trash.close", value: { id: it[2].id, kind: "space" } },
       } });
     }
     // A tab with a running program goes to the Trash: the tabs mod decides.

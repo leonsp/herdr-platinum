@@ -183,6 +183,10 @@ Mods:
   (`born`) and no pane. Entries leave the list on their own once their
   terminals end or get a pane, but not in their first 10s. `trash.js` holds
   the rules, with tests.
+  Closing a space (right-click menu, then the Platinum alert, whose `share`
+  prop writes `{id, kind: "space"}` to `platinum.trash.close`) parks every
+  tab that needs it, then runs `space.close` once no terminal pane is left.
+  Restore uses the current space when the old one is gone.
   The files mod makes each row a native drag source (`drag_paths`, absolute
   path, on the row's machine), so dropping one on a terminal pastes its path.
   Deleted files are not draggable.

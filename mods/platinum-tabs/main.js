@@ -97,11 +97,13 @@ export default class PlatinumTabs extends View {
     this.blinking = false;
     // Tabs being parked, waiting for their panes to go: [{ tab, since }].
     this.closing = [];
+    // Spaces being emptied the same way: [{ space, since }].
+    this.closingSpaces = [];
     // A close request left from an earlier run is not ours to act on.
     this.handled = shared(CLOSE)?.at ?? 0;
     cx.timer.every(BLINK_MS, (cx) => {
       this.phase = !this.phase;
-      if (this.blinking || this.closing.length) cx.notify();
+      if (this.blinking || this.closing.length || this.closingSpaces.length) cx.notify();
     });
     // The Map button shows only when the agenttrail mod is installed.
     this.map = false;
@@ -120,8 +122,27 @@ export default class PlatinumTabs extends View {
     const space = spaces().find((s) => s.tabs.some((t) => t.id === id));
     const tab = space?.tabs.find((t) => t.id === id);
     if (!tab) return;
+    if (this.park(tab, space)) this.closing.push({ tab: id, since: Date.now() });
+    else run("tab.close", { id });
+  }
+
+  // Closes a space. Tabs with a running program are parked in the Trash first;
+  // the space closes once none of its tabs has a terminal pane left.
+  closeSpace(id) {
+    const space = spaces().find((s) => s.id === id);
+    if (!space) return;
+    let parked = false;
+    for (const tab of space.tabs) parked = this.park(tab, space) || parked;
+    if (parked) this.closingSpaces.push({ space: id, since: Date.now() });
+    else run("space.close", { id, confirmed: true });
+  }
+
+  // Writes a tab's running terminals into the Trash and parks them. False when
+  // the tab holds only idle shells and needs nothing.
+  park(tab, space) {
+    const id = tab.id;
     const tabPanes = panes().filter((p) => p.tab === id);
-    if (!needsTrash(tabPanes)) return void run("tab.close", { id });
+    if (!needsTrash(tabPanes)) return false;
     const now = Date.now();
     const born = new Map(terminals().map((t) => [t.address, t.created_ms ?? null]));
     const entry = makeEntry({ tab, space, panes: tabPanes, born, now, id: `${now.toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}` });
@@ -129,13 +150,22 @@ export default class PlatinumTabs extends View {
     const kept = shared(TRASH);
     setShared(TRASH, [...(Array.isArray(kept) ? kept : []), entry]);
     for (const t of entry.terminals) run("terminal.park", { terminal: t.id });
-    this.closing.push({ tab: id, since: now });
+    return true;
   }
 
-  // Once a parked tab has no terminal pane left, close the tab itself.
+  // Once a parked tab has no terminal pane left, close the tab itself. Same
+  // for a space: close it when none of its tabs has one.
   finishClosing() {
-    if (!this.closing.length) return;
+    if (!this.closing.length && !this.closingSpaces.length) return;
     const now = Date.now(), all = panes();
+    this.closingSpaces = this.closingSpaces.filter((c) => {
+      if (now - c.since > PARK_WAIT) return false;
+      const tabs = new Set(spaces().find((s) => s.id === c.space)?.tabs.map((t) => t.id));
+      if (!tabs.size) return false;
+      if (all.some((p) => tabs.has(p.tab) && p.terminal)) return true;
+      run("space.close", { id: c.space, confirmed: true });
+      return false;
+    });
     this.closing = this.closing.filter((c) => {
       if (now - c.since > PARK_WAIT) return false;
       if (all.some((p) => p.tab === c.tab && p.terminal)) return true;
@@ -206,7 +236,7 @@ export default class PlatinumTabs extends View {
   }
 
   // Restore: the tab's terminals get panes again, in a tab of the space they
-  // came from. The first goes to a new tab, the rest beside it. The entry
+  // came from, or of the current space when that one is gone. The first goes to a new tab, the rest beside it. The entry
   // leaves the list by itself once its terminals have panes (trashList).
   putAway(entry, cx) {
     if (this.putting) return;
@@ -285,7 +315,10 @@ export default class PlatinumTabs extends View {
     const shown = space?.tabs ?? [];
     this.blinking = false;
     const ask = shared(CLOSE);
-    if (ask?.at > this.handled) { this.handled = ask.at; this.closeTab(ask.id); }
+    if (ask?.at > this.handled) {
+      this.handled = ask.at;
+      if (ask.kind === "space") this.closeSpace(ask.id); else this.closeTab(ask.id);
+    }
     this.finishClosing();
     const active = shown.findIndex(tab => tab.active);
     const selected = shown[active]?.id;
