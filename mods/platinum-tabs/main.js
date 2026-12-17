@@ -5,8 +5,16 @@
 // push buttons. Behaviour is unchanged.
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, ScrollHandle } from "gpui-base";
-import { spaces, panes, run, exec, openOverlay, theme, window, shared, layout, settings } from "herdr";
+import { spaces, panes, terminals, run, exec, openOverlay, theme, window, shared, setShared, layout, settings } from "herdr";
 import { diamond, BLINK_MS } from "./diamond.js";
+import { needsTrash, makeEntry } from "./trash.js";
+
+// The Trash list and the request to close a tab into it, both shared keys: the
+// Changes mod shows the list, and the tab's right-click menu asks here.
+const TRASH = "platinum.trash";
+const CLOSE = "platinum.trash.close";
+// How long a parked tab may wait for its panes to go before we stop waiting.
+const PARK_WAIT = 8000;
 
 const DARK = "#808080";
 const LIGHT = "#ffffff";
@@ -68,9 +76,13 @@ export default class PlatinumTabs extends View {
     // The blink phase of a blocked agent's diamond. Redraws only while one blinks.
     this.phase = true;
     this.blinking = false;
+    // Tabs being parked, waiting for their panes to go: [{ tab, since }].
+    this.closing = [];
+    // A close request left from an earlier run is not ours to act on.
+    this.handled = shared(CLOSE)?.at ?? 0;
     cx.timer.every(BLINK_MS, (cx) => {
       this.phase = !this.phase;
-      if (this.blinking) cx.notify();
+      if (this.blinking || this.closing.length) cx.notify();
     });
     // The Map button shows only when the agenttrail mod is installed.
     this.map = false;
@@ -79,6 +91,37 @@ export default class PlatinumTabs extends View {
     cx.spawn(async cx => {
       this.map = await installed("agenttrail");
       cx.notify();
+    });
+  }
+
+  // Closes a tab. One with only idle shells closes at once. One with a running
+  // program goes to the Trash: its terminals are parked (they keep running,
+  // without a pane) and written down, and the tab closes once they are gone.
+  closeTab(id) {
+    const space = spaces().find((s) => s.tabs.some((t) => t.id === id));
+    const tab = space?.tabs.find((t) => t.id === id);
+    if (!tab) return;
+    const tabPanes = panes().filter((p) => p.tab === id);
+    if (!needsTrash(tabPanes)) return void run("tab.close", { id });
+    const now = Date.now();
+    const born = new Map(terminals().map((t) => [t.address, t.created_ms ?? null]));
+    const entry = makeEntry({ tab, space, panes: tabPanes, born, now, id: `${now.toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}` });
+    // Written down first: a terminal is never parked that the list does not name.
+    const kept = shared(TRASH);
+    setShared(TRASH, [...(Array.isArray(kept) ? kept : []), entry]);
+    for (const t of entry.terminals) run("terminal.park", { terminal: t.id });
+    this.closing.push({ tab: id, since: now });
+  }
+
+  // Once a parked tab has no terminal pane left, close the tab itself.
+  finishClosing() {
+    if (!this.closing.length) return;
+    const now = Date.now(), all = panes();
+    this.closing = this.closing.filter((c) => {
+      if (now - c.since > PARK_WAIT) return false;
+      if (all.some((p) => p.tab === c.tab && p.terminal)) return true;
+      if (all.some((p) => p.tab === c.tab)) run("tab.close", { id: c.tab });
+      return false;
     });
   }
 
@@ -138,6 +181,9 @@ export default class PlatinumTabs extends View {
     const space = spaces().find(p => p.active);
     const shown = space?.tabs ?? [];
     this.blinking = false;
+    const ask = shared(CLOSE);
+    if (ask?.at > this.handled) { this.handled = ask.at; this.closeTab(ask.id); }
+    this.finishClosing();
     const active = shown.findIndex(tab => tab.active);
     const selected = shown[active]?.id;
     if (selected !== this.selected || active !== this.selectedIndex) {
@@ -180,7 +226,7 @@ export default class PlatinumTabs extends View {
         .when(Boolean(dia), el => el.child(dia.visible
           ? svg("mods/platinum-tabs/diamond.svg").size(10).flex_none().text_color(dia.color)
           : div().size(10).flex_none()))
-        .when(c.active, el => el.child(div().id(`close-${c.id}`).text_color(t.dim).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/pane/close.svg").size(12))));
+        .when(c.active, el => el.child(div().id(`close-${c.id}`).text_color(t.dim).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); this.closeTab(c.id); }).child(svg("mods/pane/close.svg").size(12))));
       return h_flex().id(`tab-${c.id}`).tooltip(String(name)).relative().h(32).items_center().flex_none()
         // A rename or status dot on this or an earlier tab can push the active one out.
         .when(i <= active, el => el.on_size_change((_size, cx) => { this.scroll.scroll_to_item(active); cx.notify(); }))

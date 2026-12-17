@@ -11,7 +11,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { run, props, closeOverlay, openOverlay, theme, keys, terminals, spaces, panes, exec, notify } from "herdr";
+import { run, props, closeOverlay, openOverlay, theme, keys, terminals, spaces, panes, exec, notify, setShared } from "herdr";
 import { equalizePlan } from "./equalize.js";
 import { readLayoutDocument } from "./document.js";
 import { flashSteps, BLINK_MS } from "./flash.js";
@@ -203,6 +203,8 @@ export default class Menu extends View {
         run: { name: "space.close", args: { id: it[2].id, confirmed: true } },
       } });
     }
+    // A tab with a running program goes to the Trash: the tabs mod decides.
+    else if (it[1] === "tab.close") setShared("platinum.trash.close", { id: it[2].id, at: Date.now() });
     else run(it[1], it[2]);
   }
 
