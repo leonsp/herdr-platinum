@@ -231,8 +231,18 @@ export default class PlatinumTabs extends View {
     const { list, terms, paned } = trashList();
     const ids = new Set(heldIds(entry, terms, paned));
     for (const id of ids) run("terminal.kill", { terminal: id });
-    const left = entry.terminals.filter((t) => !ids.has(t.id));
-    setShared(TRASH, list.flatMap((e) => (e.id !== entry.id ? [e] : left.length ? [{ ...e, terminals: left }] : [])));
+    this.drop(entry, ids);
+  }
+
+  // Takes terminals out of an entry, and the entry off the list when none are
+  // left. Read fresh: the list may have changed while a restore slept.
+  drop(entry, ids) {
+    const { list } = trashList();
+    setShared(TRASH, list.flatMap((e) => {
+      if (e.id !== entry.id) return [e];
+      const left = e.terminals.filter((t) => !ids.has(t.id));
+      return left.length ? [{ ...e, terminals: left }] : [];
+    }));
   }
 
   // Restore: the tab's terminals get panes again, in a tab of the space they
@@ -252,6 +262,9 @@ export default class PlatinumTabs extends View {
         run("terminal.keep", { terminal: ids[0], place: "tab" });
         for (const id of ids.slice(1)) { await cx.sleep(400); run("terminal.keep", { terminal: id, place: "right" }); }
         await cx.sleep(300);
+        // Off the list now, not at the next prune: the 10s grace would keep a
+        // tab restored soon after it was closed.
+        this.drop(entry, new Set(ids));
       } finally {
         this.putting = null;
         cx.notify();
