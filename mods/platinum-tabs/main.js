@@ -89,8 +89,6 @@ export default class PlatinumTabs extends View {
     if (props()?.trash) { this.confirm = false; this.putting = null; this.deleting = null; return; }
     this.pressed = null;
     this.scroll = ScrollHandle.new();
-    try { this.panels = JSON.parse(localStorage.getItem("panels") ?? "{}"); } catch { this.panels = {}; }
-    if (!this.panels || typeof this.panels !== "object" || Array.isArray(this.panels)) this.panels = {};
     this.swipe = { acc: 0, steps: 0, at: 0, last: 0 };
     // The blink phase of a blocked agent's diamond. Redraws only while one blinks.
     this.phase = true;
@@ -195,34 +193,6 @@ export default class PlatinumTabs extends View {
     s.steps++;
     s.last = now;
     run(e.delta.y > 0 ? "tab.prev" : "tab.next");
-  }
-
-  // The side panel is remembered per space: switching shows that space's choice
-  // (closed if it never had one), and opening or closing it records it.
-  syncPanel(space, panel, body, enabled) {
-    if (!space || !panel) return;
-    const now = panel.hidden ? null : body?.active ?? null;
-    if (space.id !== this.space) {
-      const first = this.space === undefined;
-      this.space = space.id; this.pending = null;
-      if (!(first && !(space.id in this.panels))) {
-        const stored = this.panels[space.id] ?? null, want = enabled.includes(stored) ? stored : null;
-        if (want !== now) {
-          this.pending = { want, until: Date.now() + 1000 };
-          if (want) { run("layout.select", { stack: "panel-body", child: want }); run("layout.show", { id: "panel" }); }
-          else run("layout.hide", { id: "panel" });
-          return;
-        }
-      }
-    }
-    // Until the restore lands (or something else won), the old state isn't a choice.
-    if (this.pending) {
-      if (this.pending.want !== now && Date.now() < this.pending.until) return;
-      this.pending = null;
-    }
-    if (this.panels[space.id] === now) return;
-    this.panels[space.id] = now;
-    localStorage.setItem("panels", JSON.stringify(this.panels));
   }
 
   // Delete ends the programs of one entry and takes it off the list. Only the
@@ -398,7 +368,6 @@ export default class PlatinumTabs extends View {
     const panel = find(root, "panel"), body = find(root, "panel-body");
     const enabled = shared("workspace.panels") ?? ["files", "changes"];
     const trashCount = trashList().list.length;
-    this.syncPanel(space, panel, body, enabled);
     const panelButton = (id, label, icon, tip) => {
       const on = panel && !panel.hidden && body?.active === id;
       return bevel(t, `panel-${id}`, Boolean(on), [svg(icon).size(16), label], () => {

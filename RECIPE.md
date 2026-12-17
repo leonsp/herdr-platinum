@@ -96,7 +96,7 @@ Top to bottom:
 - Tabs: click selects, double click renames, right click opens the tab
   menu, drag onto another tab moves it, the wheel or a touchpad swipe
   switches tabs. `+` opens the new-tab menu. The panel button toggles that
-  panel. The open panel is remembered per space.
+  panel. The open panel is the same in every space and starts closed.
 - Hover: buttons go to `hover` grey, pane boxes to `accent`.
 - Menus and dialogs follow Mac OS 9. A menu is a `#dddddd` face with a black
   1px outline, a white 1px highlight inside on the top and left, `#808080`
