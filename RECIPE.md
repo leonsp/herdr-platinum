@@ -168,6 +168,9 @@ Mods:
   idle. `diamond.js` holds the colours and blink rule, with a test. It is
   duplicated in both mods and the copies must stay identical. The blink timer
   redraws only while an agent is blocked.
+  The files mod makes each row a native drag source (`drag_paths`, absolute
+  path, on the row's machine), so dropping one on a terminal pastes its path.
+  Deleted files are not draggable.
   Art: `titlebar-dots.svg`, `dots-emboss.svg`, `dots-emboss-tall.svg`
   (dotted title bars), `folder-closed.svg`, `folder-open.svg`, `file.svg`,
   and `tab-left-fill.svg`, `tab-left-line.svg`, `tab-right-fill.svg`,
