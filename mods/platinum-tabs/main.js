@@ -357,7 +357,8 @@ export default class PlatinumTabs extends View {
       .when(enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg", "Review git changes")))
       .child(bevel(t, "tab-trash", false, [svg("mods/platinum-tabs/trash.svg").size(16), trashCount ? `Trash ${trashCount}` : "Trash"], () => {
         const rows = Math.min(Math.max(trashCount, 1), 6);
-        openOverlay({ mod: "platinum-tabs", kind: "popup", width: 360, height: 84 + rows * 46, frame: "none", props: { trash: true } });
+        // A dialog: a popup this wide at the window's right edge never showed.
+        openOverlay({ mod: "platinum-tabs", kind: "dialog", width: 363, height: 87 + rows * 46, frame: "none", props: { trash: true } });
       }, false, trashCount ? `${trashCount} closed ${trashCount === 1 ? "tab" : "tabs"} still running` : "Trash is empty"))
       .when(w?.buttons, el => el.child(button("minimize", w.platform === "windows" ? svg("mods/tabs/win-min.svg").size(16) : "−", () => run("window.minimize")))
         .child(button("maximize", w.platform === "windows" ? svg(`mods/tabs/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", () => run("window.maximize")))
