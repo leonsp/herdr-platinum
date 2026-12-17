@@ -4,17 +4,34 @@
 // larger text and controls (14px text, taller tabs and buttons), and bevelled
 // push buttons. Behaviour is unchanged.
 import { View, div, svg, image } from "gpui-kit";
-import { h_flex, ScrollHandle } from "gpui-base";
-import { spaces, panes, terminals, run, exec, openOverlay, theme, window, shared, setShared, layout, settings } from "herdr";
+import { h_flex, v_flex, ScrollHandle } from "gpui-base";
+import { spaces, panes, terminals, run, exec, openOverlay, closeOverlay, props, theme, window, shared, setShared, layout, settings } from "herdr";
 import { diamond, BLINK_MS } from "./diamond.js";
-import { needsTrash, makeEntry } from "./trash.js";
+import { needsTrash, makeEntry, heldIds, prune, label as trashLabel } from "./trash.js";
 
 // The Trash list and the request to close a tab into it, both shared keys: the
-// Changes mod shows the list, and the tab's right-click menu asks here.
+// tab's right-click menu asks here to close a tab.
 const TRASH = "platinum.trash";
 const CLOSE = "platinum.trash.close";
 // How long a parked tab may wait for its panes to go before we stop waiting.
 const PARK_WAIT = 8000;
+
+// The Trash as it really is: what has ended or got a pane again is dropped.
+// A new entry is left alone for 10s, while its terminals are still being parked.
+function trashList() {
+  const kept = shared(TRASH);
+  const list = Array.isArray(kept) ? kept.filter((e) => e && Array.isArray(e.terminals)) : [];
+  const terms = new Map(terminals().map((t) => [t.address, { born: t.created_ms ?? null, state: t.state ?? null }]));
+  const paned = new Set(panes().filter((p) => p.terminal).map((p) => p.terminal));
+  const clean = prune(list, terms, paned, { now: Date.now(), grace: 10000 });
+  if (clean !== list || list.length !== (kept?.length ?? 0)) setShared(TRASH, clean);
+  return { list: clean, terms, paned };
+}
+
+const ago = (ms) => {
+  const m = Math.floor(ms / 60000);
+  return m < 1 ? "just now" : m < 60 ? `${m}m ago` : m < 1440 ? `${Math.floor(m / 60)}h ago` : `${Math.floor(m / 1440)}d ago`;
+};
 
 const DARK = "#808080";
 const LIGHT = "#ffffff";
@@ -68,6 +85,8 @@ function label(tab, lead) {
 
 export default class PlatinumTabs extends View {
   init(_props, cx) {
+    // The Trash window is this mod drawn as a popup: no tab bar.
+    if (props()?.trash) { this.confirm = false; this.putting = null; return; }
     this.pressed = null;
     this.scroll = ScrollHandle.new();
     try { this.panels = JSON.parse(localStorage.getItem("panels") ?? "{}"); } catch { this.panels = {}; }
@@ -176,7 +195,76 @@ export default class PlatinumTabs extends View {
     localStorage.setItem("panels", JSON.stringify(this.panels));
   }
 
+  // Put Away: the tab's terminals get panes again, in a tab of the space they
+  // came from. The first goes to a new tab, the rest beside it. The entry
+  // leaves the list by itself once its terminals have panes (trashList).
+  putAway(entry, cx) {
+    if (this.putting) return;
+    const { terms, paned } = trashList();
+    const ids = heldIds(entry, terms, paned);
+    if (!ids.length) return;
+    this.putting = entry.id;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        const there = spaces().find((s) => s.id === entry.space);
+        if (there && !there.active) { run("space.select", { id: there.id }); await cx.sleep(250); }
+        run("terminal.keep", { terminal: ids[0], place: "tab" });
+        for (const id of ids.slice(1)) { await cx.sleep(400); run("terminal.keep", { terminal: id, place: "right" }); }
+        await cx.sleep(300);
+      } finally {
+        this.putting = null;
+        cx.notify();
+      }
+    });
+  }
+
+  // Empty Trash ends the programs in it. Only terminals this Trash parked, and
+  // only while they are still those and still without a pane (heldIds).
+  emptyTrash() {
+    const { list, terms, paned } = trashList();
+    for (const e of list) for (const id of heldIds(e, terms, paned)) run("terminal.kill", { terminal: id });
+    setShared(TRASH, []);
+    closeOverlay(props()?.overlay);
+  }
+
+  trashWindow() {
+    const t = theme(), { list } = trashList(), now = Date.now();
+    const button = (id, text, action, enabled = true, danger = false) => div().id(id).flex_none().rounded(3).border_1().border_color(enabled ? "#000000" : "#808080").bg("#808080")
+      .when(enabled, (el) => el.on_click(action))
+      .child(div().pr(1).pb(1).rounded(2).bg("#808080").child(div().pt(1).pl(1).rounded(2).bg("#ffffff")
+        .child(div().h(22).px(12).flex().items_center().justify_center().bg(t.chrome).text_size(14).font_family(FONT).font_bold()
+          .text_color(enabled ? (danger ? "#cc0000" : "#000000") : "#808080").when(enabled, (el) => el.hover((s) => s.bg(t.hover))).child(text))));
+    const row = (e) => h_flex().id(`trash-${e.id}`).h(46).flex_none().px(10).gap(8).items_center().border_b(1).border_color("#bbbbbb")
+      .child(v_flex().flex_1().min_w(0)
+        .child(div().truncate().text_size(14).font_family(FONT).font_bold().text_color("#000000").child(e.name))
+        .child(div().truncate().text_size(14).font_family(FONT).text_color("#444444")
+          .child(`${trashLabel(e)} · ${e.spaceName ?? ""} · ${ago(now - e.at)}${e.terminals.length > 1 ? ` · ${e.terminals.length} terminals` : ""}`)))
+      .child(button(`away-${e.id}`, this.putting === e.id ? "Putting away…" : "Put Away", (_e, cx) => this.putAway(e, cx), !this.putting));
+    const ending = list.reduce((n, e) => n + e.terminals.length, 0);
+    const body = list.length
+      ? v_flex().id("trash-list").flex_1().min_h(0).overflow_y_scroll().children(list.map(row))
+      : div().flex_1().flex().items_center().justify_center().text_size(14).font_family(FONT).text_color("#444444").child("The Trash is empty.");
+    const win = v_flex().size_full().bg("#dddddd").border_1().border_color("#000000")
+      .child(div().h(30).flex_none().px(10).flex().items_center().text_size(14).font_family(FONT).font_bold().text_color("#000000").child("Trash"))
+      .child(div().h(1).flex_none().bg("#808080"))
+      .child(body)
+      .child(h_flex().h(42).flex_none().px(10).gap(8).items_center().justify_end().border_t(1).border_color("#808080")
+        .when(this.confirm, (el) => el.child(div().flex_1().min_w(0).truncate().text_size(14).font_family(FONT).text_color("#000000").child(`End ${ending} ${ending === 1 ? "program" : "programs"}?`)))
+        .when(this.confirm, (el) => el.child(button("trash-no", "Cancel", (_e, cx) => { this.confirm = false; cx.notify(); })))
+        .child(button("trash-empty", this.confirm ? "Empty" : "Empty Trash", (_e, cx) => {
+          if (this.confirm) return this.emptyTrash();
+          this.confirm = true;
+          cx.notify();
+        }, list.length > 0 && !this.putting, this.confirm)));
+    // The drop shadow is a dark block offset 3px down and right, behind.
+    return div().relative().size_full()
+      .child(div().absolute().top(3).left(3).right(0).bottom(0).bg("#00000066"))
+      .child(div().absolute().top(0).left(0).right(3).bottom(3).child(win));
+  }
+
   render() {
+    if (props()?.trash) return this.trashWindow();
     const t = theme();
     const space = spaces().find(p => p.active);
     const shown = space?.tabs ?? [];
@@ -248,6 +336,7 @@ export default class PlatinumTabs extends View {
       : 10;
     const panel = find(root, "panel"), body = find(root, "panel-body");
     const enabled = shared("workspace.panels") ?? ["files", "changes"];
+    const trashCount = trashList().list.length;
     this.syncPanel(space, panel, body, enabled);
     const panelButton = (id, label, icon, tip) => {
       const on = panel && !panel.hidden && body?.active === id;
@@ -266,6 +355,10 @@ export default class PlatinumTabs extends View {
       .when(this.map, el => el.child(bevel(t, "tab-map", false, [svg("mods/platinum-tabs/compass.svg").size(16), "Map"], () => run("pane.split", { direction: "right", mod: "agenttrail" }), false, "Show the Agenttrail map")))
       .when(enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg", "Browse files")))
       .when(enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg", "Review git changes")))
+      .child(bevel(t, "tab-trash", false, [svg("mods/platinum-tabs/trash.svg").size(16), trashCount ? `Trash ${trashCount}` : "Trash"], () => {
+        const rows = Math.min(Math.max(trashCount, 1), 6);
+        openOverlay({ mod: "platinum-tabs", kind: "popup", width: 360, height: 84 + rows * 46, frame: "none", props: { trash: true } });
+      }, false, trashCount ? `${trashCount} closed ${trashCount === 1 ? "tab" : "tabs"} still running` : "Trash is empty"))
       .when(w?.buttons, el => el.child(button("minimize", w.platform === "windows" ? svg("mods/tabs/win-min.svg").size(16) : "−", () => run("window.minimize")))
         .child(button("maximize", w.platform === "windows" ? svg(`mods/tabs/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", () => run("window.maximize")))
         .child(button("close-window", w.platform === "windows" ? svg("mods/tabs/win-close.svg").size(16) : svg("mods/pane/close.svg").size(13), () => run("window.close"))));

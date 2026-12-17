@@ -174,15 +174,14 @@ Mods:
   `terminal.park`, writes them to the shared list `platinum.trash`
   (`{id, name, space, spaceName, at, terminals: [{id, born, program, cwd}]}`),
   then closes the tab once no terminal pane is left. A tab of idle shells
-  closes at once. `platinum-changes` draws a Trash button (can, count) in its
-  title bar; it opens itself as a popup (`props: {trash: true}`) listing the
-  entries with Put Away (`terminal.keep`, first into a new tab of the old
+  closes at once. `platinum-tabs` draws a Trash button (can, count) in the tab
+  bar after Changes; it opens the tabs mod as a popup (`props: {trash: true}`)
+  listing the entries with Put Away (`terminal.keep`, first into a new tab of the old
   space, the rest `right`) and Empty Trash (two clicks, `terminal.kill`).
   Empty kills only terminals still named in the list, with the same start time
   (`born`) and no pane. Entries leave the list on their own once their
   terminals end or get a pane, but not in their first 10s. `trash.js` holds
-  the rules, with tests in platinum-tabs; it is duplicated in platinum-tabs
-  and platinum-changes and the copies must stay identical.
+  the rules, with tests.
   The files mod makes each row a native drag source (`drag_paths`, absolute
   path, on the row's machine), so dropping one on a terminal pastes its path.
   Deleted files are not draggable.
