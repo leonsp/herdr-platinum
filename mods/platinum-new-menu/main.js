@@ -4,6 +4,7 @@
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { run, props, closeOverlay, openOverlay, knownAgents, focused, theme } from "herdr";
+import { flashSteps, BLINK_MS } from "./flash.js";
 
 const FONT = "Lucida Grande";
 const BLUE = "#3366aa";
@@ -13,6 +14,7 @@ const ROW = 22;
 export default class PlatinumNewMenu extends View {
   init(_props, cx) {
     this.agents = [];
+    this.flash = null;
     cx.spawn(async (cx) => {
       try { this.agents = (await knownAgents()) ?? []; } catch { this.agents = []; }
       cx.notify();
@@ -21,6 +23,23 @@ export default class PlatinumNewMenu extends View {
 
   close() {
     closeOverlay(props().overlay);
+  }
+
+  // Blink the chosen row, as Mac OS 9 does, then close and run it.
+  choose(id, onClick, cx) {
+    if (this.flash) return;
+    this.flash = { id, on: true };
+    cx.notify();
+    cx.spawn(async (cx) => {
+      for (const on of flashSteps()) {
+        await cx.sleep(BLINK_MS);
+        this.flash = { id, on };
+        cx.notify();
+      }
+      await cx.sleep(BLINK_MS);
+      this.close();
+      onClick?.();
+    });
   }
 
   sep() {
@@ -32,7 +51,9 @@ export default class PlatinumNewMenu extends View {
     const row = h_flex().id(id).h(ROW).px(10).gap(8).items_center().flex_none()
       .text_size(14).font_family(FONT).font_bold()
       .text_color(enabled ? "#000000" : "#808080")
-      .when(enabled, (el) => el.hover((s) => s.bg(BLUE).text_color("#ffffff")).on_click(() => { this.close(); onClick?.(); }))
+      .when(this.flash?.id === id && this.flash.on, (el) => el.bg(BLUE).text_color("#ffffff"))
+      .when(enabled && !this.flash, (el) => el.hover((s) => s.bg(BLUE).text_color("#ffffff")))
+      .when(enabled, (el) => el.on_click((_e, cx) => this.choose(id, onClick, cx)))
       .child(div().w(16).h(16).flex_none().flex().items_center().justify_center().when(Boolean(icon), (el) => el.child(icon)))
       .child(div().flex_1().truncate().child(label));
     const tail = keys ?? note;

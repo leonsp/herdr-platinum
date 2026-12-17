@@ -229,9 +229,12 @@ Mods in this repo:
   for spaces, tabs and terminals. Opened by `platinum-spaces` and
   `platinum-tabs`, and by the layout root's `"terminal_menu":
   "platinum-menu"`; its `mod.json` sets the popup size and `frame: "none"`.
+  A chosen item blinks three times (45ms a step, `flash.js`, tested with
+  `node --test flash.test.js`) before it runs, as in Mac OS 9.
 - `platinum-new-menu`: the `+` menu, written to replace Herdr's `new-menu`,
   which a layout can't swap. Uses `knownAgents()` (installed ones only),
-  `tab.new`, `space.new`. Opened by `platinum-tabs`.
+  `tab.new`, `space.new`. Opened by `platinum-tabs`. Blinks the chosen item
+  like `platinum-menu`, with its own copy of `flash.js`.
 - `platinum-worktree`: modified copy of Herdr's `worktree` mod (New, Open and
   Remove worktree dialogs). Opened by `platinum-new-menu` and
   `platinum-menu`.

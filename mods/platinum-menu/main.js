@@ -14,6 +14,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { run, props, closeOverlay, openOverlay, theme, keys, terminals, spaces, panes, exec, notify } from "herdr";
 import { equalizePlan } from "./equalize.js";
 import { readLayoutDocument } from "./document.js";
+import { flashSteps, BLINK_MS } from "./flash.js";
 
 // The clicked pane's tab, if it is in the active space and active tab:
 // its space, id and pane ids.
@@ -135,6 +136,7 @@ export default class Menu extends View {
     this.at = -1;
     this.git = null;
     this.busy = false;
+    this.flash = null;
     this.handle = cx.focus_handle();
     this.handle.focus();
     const p = props();
@@ -169,9 +171,24 @@ export default class Menu extends View {
     });
   }
 
+  // Blink the chosen row, as Mac OS 9 does, then run it.
   choose(i, cx) {
     const it = items(props(), this.git)[i];
-    if (!it) return;
+    if (!it || this.flash) return;
+    this.flash = { index: i, on: true };
+    cx.notify();
+    cx.spawn(async (cx) => {
+      for (const on of flashSteps()) {
+        await cx.sleep(BLINK_MS);
+        this.flash = { index: i, on };
+        cx.notify();
+      }
+      await cx.sleep(BLINK_MS);
+      this.act(it, cx);
+    });
+  }
+
+  act(it, cx) {
     if (it[1] === "equalize") return this.equalize(it[2].pane, cx);
     closeOverlay(props()?.overlay);
     // Platinum worktree dialog: 3px of drop shadow on top of the dialog's size.
@@ -187,6 +204,12 @@ export default class Menu extends View {
       } });
     }
     else run(it[1], it[2]);
+  }
+
+  // Whether row i is drawn lit: the blinking row while it flashes, else the
+  // row the arrow keys are on.
+  lit(i) {
+    return this.flash ? this.flash.index === i && this.flash.on : i === this.at;
   }
 
   render(cx) {
@@ -209,8 +232,8 @@ export default class Menu extends View {
           .font_family(FONT)
           .font_bold()
           .text_color("#000000")
-          .when(i === this.at, (el) => el.bg(BLUE).text_color("#ffffff"))
-          .hover((s) => s.bg(BLUE).text_color("#ffffff"))
+          .when(this.lit(i), (el) => el.bg(BLUE).text_color("#ffffff"))
+          .when(!this.flash, (el) => el.hover((s) => s.bg(BLUE).text_color("#ffffff")))
           .on_click((_e, cx) => this.choose(i, cx))
           .child(div().flex_1().truncate().child(it[0]))
           .when(Boolean(keys), (el) => {
@@ -237,6 +260,8 @@ export default class Menu extends View {
             .py(2)
             .bg("#dddddd")
             .on_key_down((e, cx) => {
+              // The choice is made: keys do nothing while the row blinks.
+              if (this.flash) return;
               if (e.key === "down") this.at = (this.at + 1) % n;
               else if (e.key === "up") this.at = this.at < 0 ? n - 1 : (this.at + n - 1) % n;
               else if (e.key === "enter") this.choose(this.at, cx);
