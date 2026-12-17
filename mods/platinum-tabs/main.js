@@ -6,6 +6,7 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, ScrollHandle } from "gpui-base";
 import { spaces, panes, run, exec, openOverlay, theme, window, shared, layout, settings } from "herdr";
+import { diamond, BLINK_MS } from "./diamond.js";
 
 const DARK = "#808080";
 const LIGHT = "#ffffff";
@@ -64,6 +65,13 @@ export default class PlatinumTabs extends View {
     try { this.panels = JSON.parse(localStorage.getItem("panels") ?? "{}"); } catch { this.panels = {}; }
     if (!this.panels || typeof this.panels !== "object" || Array.isArray(this.panels)) this.panels = {};
     this.swipe = { acc: 0, steps: 0, at: 0, last: 0 };
+    // The blink phase of a blocked agent's diamond. Redraws only while one blinks.
+    this.phase = true;
+    this.blinking = false;
+    cx.timer.every(BLINK_MS, (cx) => {
+      this.phase = !this.phase;
+      if (this.blinking) cx.notify();
+    });
     // The Map button shows only when the agenttrail mod is installed.
     this.map = false;
     const installed = (name) => exec("sh", ["-c", `test -d "\${HERDR_APP_HOME:-$HOME/.config/herdr-app}/mods/${name}"`])
@@ -129,6 +137,7 @@ export default class PlatinumTabs extends View {
     const t = theme();
     const space = spaces().find(p => p.active);
     const shown = space?.tabs ?? [];
+    this.blinking = false;
     const active = shown.findIndex(tab => tab.active);
     const selected = shown[active]?.id;
     if (selected !== this.selected || active !== this.selectedIndex) {
@@ -156,6 +165,8 @@ export default class PlatinumTabs extends View {
       const lead = panes().find(p => p.tab === c.id && p.program?.agent) ?? panes().find(p => p.tab === c.id);
       const program = lead?.program;
       const name = label(c, lead);
+      const dia = diamond(c.status, this.phase);
+      if (c.status === "blocked") this.blinking = true;
       // Slanted caps (SVG) on each side of a flat body, as in Mac OS 9
       // Platinum tab panels. The active tab is the pane colour, the others
       // are a darker grey.
@@ -165,8 +176,10 @@ export default class PlatinumTabs extends View {
         .border_t(1).border_color("#000000").bg(face).text_color(t.foreground)
         .when(Boolean(program?.icon), el => el.child(program.tint ? svg(program.icon).size(16).text_color(t.muted) : image(program.icon).size(16)))
         .child(div().max_w(170).truncate().child(c.zoomed ? `${name} Z` : name))
-        .when(c.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
-        .when(c.status === "blocked" || c.status === "done", el => el.child(div().size(8).rounded(4).bg(t[c.status])))
+        // Lit off, a blank spacer: the diamond's outline would still show.
+        .when(Boolean(dia), el => el.child(dia.visible
+          ? svg("mods/platinum-tabs/diamond.svg").size(10).flex_none().text_color(dia.color)
+          : div().size(10).flex_none()))
         .when(c.active, el => el.child(div().id(`close-${c.id}`).text_color(t.dim).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/pane/close.svg").size(12))));
       return h_flex().id(`tab-${c.id}`).tooltip(String(name)).relative().h(32).items_center().flex_none()
         // A rename or status dot on this or an earlier tab can push the active one out.

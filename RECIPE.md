@@ -162,7 +162,12 @@ Mods:
   corners, 14px text, taller rows). Start from Herdr's copy, keep behaviour,
   change the look as in What you see. Apache 2.0, see `LICENSE` and `NOTICE`. They call
   `exec` for git and read files, and the tabs mod draws Herdr's own
-  `mods/workspace-chrome/spinner.svg` and `mods/pane/close.svg`.
+  `mods/pane/close.svg`.
+  The tabs and agents mods show an agent state diamond (`diamond.svg`): orange
+  working, blue done, red blinking (900ms cycle) when it needs you, none when
+  idle. `diamond.js` holds the colours and blink rule, with a test. It is
+  duplicated in both mods and the copies must stay identical. The blink timer
+  redraws only while an agent is blocked.
   Art: `titlebar-dots.svg`, `dots-emboss.svg`, `dots-emboss-tall.svg`
   (dotted title bars), `folder-closed.svg`, `folder-open.svg`, `file.svg`,
   and `tab-left-fill.svg`, `tab-left-line.svg`, `tab-right-fill.svg`,
