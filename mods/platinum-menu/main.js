@@ -15,6 +15,7 @@ import { run, props, closeOverlay, openOverlay, theme, keys, terminals, spaces, 
 import { equalizePlan } from "./equalize.js";
 import { readLayoutDocument } from "./document.js";
 import { flashSteps, BLINK_MS } from "./flash.js";
+import { targets, keepPlan } from "./move.js";
 
 // The clicked pane's tab, if it is in the active space and active tab:
 // its space, id and pane ids.
@@ -85,6 +86,7 @@ function items(p, git) {
       return [
         ["Rename", "tab.rename", { id: tg.id }],
         ["New tab", "tab.new", { space: tg.space }],
+        ...targets(spaces(), tg.space).map((t) => [`Move to ${t.name}`, "move.tab", { id: tg.id, to: t.id }]),
         ["Close", "tab.close", { id: tg.id }],
       ];
     case "space":
@@ -92,6 +94,7 @@ function items(p, git) {
         ["Rename", "space.rename", { id: tg.id }],
         ...(git ? [["New worktree", "worktree", { space: tg.id, action: "new" }], ["Open worktree", "worktree", { space: tg.id, action: "open" }]] : []),
         ...(git === "linked" ? [["Remove worktree", "worktree", { space: tg.id, action: "remove" }]] : []),
+        ...targets(spaces(), tg.id).map((t) => [`Merge into ${t.name}`, "move.space", { id: tg.id, to: t.id }]),
         ["Close", "space.close", { id: tg.id }],
       ];
     default:
@@ -188,7 +191,61 @@ export default class Menu extends View {
     });
   }
 
+  // Move tabs to another space. Herdr can't, so each tab's terminals are parked
+  // (they keep running) and kept again in the target: the first as a tab, the
+  // rest to its right. The emptied tab closes unasked. A merge then closes the
+  // emptied space. A step that fails stops everything and closes nothing.
+  move(tabIds, to, closeSpace, cx) {
+    if (this.busy) return;
+    this.busy = true;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      const waitFor = async (done) => {
+        for (let i = 0; i < 160 && !done(); i++) await cx.sleep(50);
+        return done();
+      };
+      try {
+        for (const id of tabIds) {
+          const old = spaces().flatMap((s) => s.tabs).find((t) => t.id === id);
+          const ids = panes().filter((p) => p.tab === id && p.terminal).map((p) => p.terminal);
+          if (!ids.length) {
+            if (closeSpace) continue;
+            throw new Error("The tab has no terminal to move");
+          }
+          for (const terminal of ids) run("terminal.park", { terminal });
+          const gone = await waitFor(() => !panes().some((p) => ids.includes(p.terminal)));
+          if (!gone) throw new Error("A terminal kept its pane");
+          const there = spaces().find((s) => s.id === to);
+          if (!there) throw new Error("The target space is gone");
+          const before = new Set(there.tabs.map((t) => t.id));
+          if (!there.active) { run("space.select", { id: to }); await cx.sleep(250); }
+          const plan = keepPlan(ids);
+          for (const [i, step] of plan.entries()) {
+            if (i) await cx.sleep(400);
+            run("terminal.keep", step);
+          }
+          await cx.sleep(300);
+          const made = spaces().find((s) => s.id === to)?.tabs.find((t) => !before.has(t.id));
+          // A new tab is named after its terminal. A numbered tab goes back to
+          // its number (an empty name), a chosen name is carried over.
+          if (made && old) run("tab.rename", { id: made.id, name: /^\d+$/.test(old.name ?? "") ? "" : old.name });
+          if (spaces().some((s) => s.tabs.some((t) => t.id === id))) run("tab.close", { id, confirmed: true });
+        }
+        // Herdr closes a space once its last tab empties: only close one left.
+        if (closeSpace && spaces().some((s) => s.id === closeSpace)) run("space.close", { id: closeSpace, confirmed: true });
+      } catch (e) {
+        notify({ title: "Couldn't move the tab", body: `${e.message}. Nothing was closed.`, level: "error" });
+      }
+      closeOverlay(props()?.overlay);
+    });
+  }
+
   act(it, cx) {
+    if (it[1] === "move.tab") return this.move([it[2].id], it[2].to, null, cx);
+    if (it[1] === "move.space") {
+      const src = spaces().find((s) => s.id === it[2].id);
+      return this.move((src?.tabs ?? []).map((t) => t.id), it[2].to, it[2].id, cx);
+    }
     if (it[1] === "equalize") return this.equalize(it[2].pane, cx);
     closeOverlay(props()?.overlay);
     // Platinum worktree dialog: 3px of drop shadow on top of the dialog's size.
