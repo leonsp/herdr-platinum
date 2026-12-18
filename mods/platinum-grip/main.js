@@ -6,7 +6,22 @@
 // (maximizes) the window and back.
 import { View, div, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { exec, focused, panes, run, settings, spaces, theme } from "herdr";
+import { exec, focused, layout, panes, run, settings, spaces, theme } from "herdr";
+
+function find(node, id) {
+  if (node?.id === id) return node;
+  for (const child of node?.children ?? []) {
+    const found = find(child, id);
+    if (found) return found;
+  }
+  return null;
+}
+
+// The sidebar counts as shown unless it is hidden or collapsed to nothing.
+function sidebarShown() {
+  const node = find(layout(), "sidebar");
+  return Boolean(node) && !node.hidden && !(node.size?.px <= 0);
+}
 
 const DARK = "#808080";
 const LIGHT = "#ffffff";
@@ -132,9 +147,11 @@ export default class PlatinumGrip extends View {
         cx.notify();
       });
     if (!this.open) return [tab];
+    const shown = sidebarShown();
     return [
       tab,
-      this.module(t, "strip-sidebar", "Show or hide the sidebar", "mods/platinum-grip/sidebar.svg", "layout.toggle", { id: "sidebar" }),
+      this.module(t, "strip-sidebar", shown ? "Hide the sidebar" : "Show the sidebar",
+        shown ? "mods/platinum-grip/sidebar.svg" : "mods/platinum-grip/sidebar-off.svg", "layout.toggle", { id: "sidebar" }),
       this.module(t, "strip-settings", "Settings", "mods/platinum-grip/settings.svg", "app.settings"),
       this.module(t, "strip-keys", "Keys", "mods/platinum-grip/keys.svg", "mod.open", { name: "platinum-help" }),
       this.module(t, "strip-mines", "Mines", "mods/platinum-grip/mines.svg", "mod.open", { name: "platinum-minesweeper" }),
