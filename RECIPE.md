@@ -258,6 +258,13 @@ Mods in this repo:
   "platinum-menu"`; its `mod.json` sets the popup size and `frame: "none"`.
   A chosen item blinks three times (45ms a step, `flash.js`, tested with
   `node --test flash.test.js`) before it runs, as in Mac OS 9.
+  The tab menu has "Move to <space>" and the space menu "Merge into <space>"
+  (same machine only). Herdr can't move a tab across spaces, so each
+  terminal is parked (`terminal.park`, it keeps running) and kept again in
+  the target: the first as a tab, the rest `right` of it, so splits flatten.
+  A chosen tab name is carried over, a numbered one renumbers. Herdr closes
+  a space when its last tab empties, with no dialog. `move.js` plans it,
+  tested with `node --test move.test.js`.
 - `platinum-new-menu`: the `+` menu, written to replace Herdr's `new-menu`,
   which a layout can't swap. Uses `knownAgents()` (installed ones only),
   `tab.new`, `space.new`. Opened by `platinum-tabs`. Blinks the chosen item
