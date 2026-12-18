@@ -212,6 +212,8 @@ export default class Menu extends View {
             if (closeSpace) continue;
             throw new Error("The tab has no terminal to move");
           }
+          // Checked before anything is parked, so a vanished target strands nothing.
+          if (!spaces().some((s) => s.id === to)) throw new Error("The target space is gone");
           for (const terminal of ids) run("terminal.park", { terminal });
           const gone = await waitFor(() => !panes().some((p) => ids.includes(p.terminal)));
           if (!gone) throw new Error("A terminal kept its pane");
@@ -224,17 +226,19 @@ export default class Menu extends View {
             if (i) await cx.sleep(400);
             run("terminal.keep", step);
           }
-          await cx.sleep(300);
+          const kept = await waitFor(() => ids.every((t) => panes().some((p) => p.terminal === t)));
+          if (!kept) throw new Error("Programs are running without a pane; open them from the agents list");
           const made = spaces().find((s) => s.id === to)?.tabs.find((t) => !before.has(t.id));
           // A new tab is named after its terminal. A numbered tab goes back to
           // its number (an empty name), a chosen name is carried over.
           if (made && old) run("tab.rename", { id: made.id, name: /^\d+$/.test(old.name ?? "") ? "" : old.name });
-          if (spaces().some((s) => s.tabs.some((t) => t.id === id))) run("tab.close", { id, confirmed: true });
+          // An emptied tab closes itself; one still holding a pane (a viewer) stays.
+          if (!panes().some((p) => p.tab === id) && spaces().some((s) => s.tabs.some((t) => t.id === id))) run("tab.close", { id, confirmed: true });
         }
         // Herdr closes a space once its last tab empties: only close one left.
         if (closeSpace && spaces().some((s) => s.id === closeSpace)) run("space.close", { id: closeSpace, confirmed: true });
       } catch (e) {
-        notify({ title: "Couldn't move the tab", body: `${e.message}. Nothing was closed.`, level: "error" });
+        notify({ title: "Couldn't move the tab", body: `${e.message}.`, level: "error" });
       }
       closeOverlay(props()?.overlay);
     });
