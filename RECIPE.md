@@ -265,6 +265,9 @@ Mods in this repo:
   A chosen tab name is carried over, a numbered one renumbers. Herdr closes
   a space when its last tab empties, with no dialog. `move.js` plans it,
   tested with `node --test move.test.js`.
+  "Move to new space" first runs `space.new`, named after the tab if it has
+  a chosen name. The new space's starter tab closes once the moved tab is
+  in, unless it has more than one pane.
 - `platinum-new-menu`: the `+` menu, written to replace Herdr's `new-menu`,
   which a layout can't swap. Uses `knownAgents()` (installed ones only),
   `tab.new`, `space.new`. Opened by `platinum-tabs`. Blinks the chosen item

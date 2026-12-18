@@ -11,6 +11,16 @@ export function targets(spaces, sourceId) {
     .map((s) => ({ id: s.id, name: s.name }));
 }
 
+// Stands for "a space made for the move" where a target space id goes.
+export const NEW_SPACE = "new";
+
+// The name a space made from a tab starts with: the tab's own name. A numbered
+// or empty name gives undefined, so Herdr names the space after its folder.
+export function newSpaceName(tabName) {
+  const name = String(tabName ?? "").trim();
+  return name && !/^\d+$/.test(name) ? name : undefined;
+}
+
 // How to give parked terminals a pane again, in pane order: the first as a
 // new tab, each of the rest to the right of the one before.
 export function keepPlan(terminals) {

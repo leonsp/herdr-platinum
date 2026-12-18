@@ -1,6 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { targets, keepPlan } from "./move.js";
+import { targets, keepPlan, newSpaceName } from "./move.js";
+
+test("newSpaceName carries over a chosen tab name", () => {
+  assert.equal(newSpaceName("build"), "build");
+});
+
+test("newSpaceName is undefined for a numbered, empty or missing name", () => {
+  assert.equal(newSpaceName("3"), undefined);
+  assert.equal(newSpaceName(""), undefined);
+  assert.equal(newSpaceName(undefined), undefined);
+});
 
 const space = (id, name, machine) => ({ id, name, machine });
 

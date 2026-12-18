@@ -15,7 +15,7 @@ import { run, props, closeOverlay, openOverlay, theme, keys, terminals, spaces, 
 import { equalizePlan } from "./equalize.js";
 import { readLayoutDocument } from "./document.js";
 import { flashSteps, BLINK_MS } from "./flash.js";
-import { targets, keepPlan } from "./move.js";
+import { targets, keepPlan, newSpaceName, NEW_SPACE } from "./move.js";
 
 // The clicked pane's tab, if it is in the active space and active tab:
 // its space, id and pane ids.
@@ -86,6 +86,7 @@ function items(p, git) {
       return [
         ["Rename", "tab.rename", { id: tg.id }],
         ["New tab", "tab.new", { space: tg.space }],
+        ["Move to new space", "move.tab", { id: tg.id, to: NEW_SPACE }],
         ...targets(spaces(), tg.space).map((t) => [`Move to ${t.name}`, "move.tab", { id: tg.id, to: t.id }]),
         ["Close", "tab.close", { id: tg.id }],
       ];
@@ -195,7 +196,9 @@ export default class Menu extends View {
   // (they keep running) and kept again in the target: the first as a tab, the
   // rest to its right. The emptied tab closes unasked. A merge then closes the
   // emptied space. A step that fails stops everything and closes nothing.
-  move(tabIds, to, closeSpace, cx) {
+  // With to NEW_SPACE the target is made first, named after the tab. Its
+  // starter tab (Herdr gives every space one) closes once the moved tab is in.
+  move(tabIds, target, closeSpace, cx) {
     if (this.busy) return;
     this.busy = true;
     cx.notify();
@@ -211,6 +214,18 @@ export default class Menu extends View {
           if (!ids.length) {
             if (closeSpace) continue;
             throw new Error("The tab has no terminal to move");
+          }
+          let to = target;
+          let starter = null;
+          if (to === NEW_SPACE) {
+            const known = new Set(spaces().map((s) => s.id));
+            const name = newSpaceName(old?.name);
+            run("space.new", name ? { name } : {});
+            const made = await waitFor(() => spaces().some((s) => !known.has(s.id) && s.tabs.length));
+            if (!made) throw new Error("The new space did not appear");
+            const fresh = spaces().find((s) => !known.has(s.id));
+            to = fresh.id;
+            starter = fresh.tabs[0]?.id ?? null;
           }
           // Checked before anything is parked, so a vanished target strands nothing.
           if (!spaces().some((s) => s.id === to)) throw new Error("The target space is gone");
@@ -232,6 +247,8 @@ export default class Menu extends View {
           // A new tab is named after its terminal. A numbered tab goes back to
           // its number (an empty name), a chosen name is carried over.
           if (made && old) run("tab.rename", { id: made.id, name: /^\d+$/.test(old.name ?? "") ? "" : old.name });
+          // The starter tab is spare once the moved tab is in. Keep it if it grew.
+          if (starter && panes().filter((p) => p.tab === starter).length === 1) run("tab.close", { id: starter, confirmed: true });
           // An emptied tab closes itself; one still holding a pane (a viewer) stays.
           if (!panes().some((p) => p.tab === id) && spaces().some((s) => s.tabs.some((t) => t.id === id))) run("tab.close", { id, confirmed: true });
         }
