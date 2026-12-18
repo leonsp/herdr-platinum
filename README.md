@@ -31,7 +31,7 @@ mods/platinum-context/   right-click menu for Files and Changes rows
 mods/platinum-dialog/    Platinum alert and rename prompt
 mods/platinum-diff/      one file's diff in a split or tab
 mods/platinum-toast/     notifications ("Claude Code needs you")
-mods/platinum-grip/      status bar: control strip (Settings, Keys, Mines),
+mods/platinum-grip/      status bar: control strip (Sidebar, Settings, Keys, Mines),
                          breadcrumbs, git branch, split, zoom, palette,
                          clock, resize grip
 mods/platinum-help/      the Keybinds dialog, opened by the strip's Keys
